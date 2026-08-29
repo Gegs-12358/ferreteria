@@ -11,7 +11,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/productos")
-@CrossOrigin(origins = { "http://127.0.0.1:8000", "http://localhost:8000" })
 public class ProductoController {
     private final ProductoRepository productoRepository;
 
@@ -29,17 +28,40 @@ public class ProductoController {
             @RequestParam("nombre") String nombre,
             @RequestParam(value = "descripcion", required = false) String descripcion,
             @RequestParam("precio") BigDecimal precio,
+            @RequestParam(value = "precioOferta", required = false) BigDecimal precioOferta,
             @RequestParam("stock") Integer stock,
             @RequestParam("estado") String estado,
             @RequestParam("categoriaId") Long categoriaId,
+            @RequestParam(value = "marca", required = false) String marca,
+            @RequestParam(value = "modelo", required = false) String modelo,
+            @RequestParam(value = "codigoBarras", required = false) String codigoBarras,
+            @RequestParam(value = "proveedor", required = false) String proveedor,
+            @RequestParam(value = "color", required = false) String color,
+            @RequestParam(value = "tamano", required = false) String tamano,
+            @RequestParam(value = "unidadMedida", required = false) String unidadMedida,
+            @RequestParam(value = "ubicacion", required = false) String ubicacion,
+            @RequestParam(value = "oferta", required = false, defaultValue = "0") String oferta,
+            @RequestParam(value = "destacado", required = false, defaultValue = "0") String destacado,
             @RequestParam(value = "imagen", required = false) MultipartFile imagen) throws IOException {
+
         Producto producto = new Producto();
         producto.setNombre(nombre);
         producto.setDescripcion(descripcion);
         producto.setPrecio(precio);
+        producto.setPrecioOferta(precioOferta);
         producto.setStock(stock);
         producto.setEstado(estado);
         producto.setCategoriaId(categoriaId);
+        producto.setMarca(marca);
+        producto.setModelo(modelo);
+        producto.setCodigoBarras(codigoBarras);
+        producto.setProveedor(proveedor);
+        producto.setColor(color);
+        producto.setTamano(tamano);
+        producto.setUnidadMedida(unidadMedida);
+        producto.setUbicacion(ubicacion);
+        producto.setOferta("1".equals(oferta));
+        producto.setDestacado("1".equals(destacado));
 
         if (imagen != null && !imagen.isEmpty()) {
             producto.setImagen(imagen.getBytes());
@@ -64,20 +86,42 @@ public class ProductoController {
             @RequestParam("nombre") String nombre,
             @RequestParam(value = "descripcion", required = false) String descripcion,
             @RequestParam("precio") BigDecimal precio,
+            @RequestParam(value = "precioOferta", required = false) BigDecimal precioOferta,
             @RequestParam("stock") Integer stock,
             @RequestParam("estado") String estado,
             @RequestParam("categoriaId") Long categoriaId,
+            @RequestParam(value = "marca", required = false) String marca,
+            @RequestParam(value = "modelo", required = false) String modelo,
+            @RequestParam(value = "codigoBarras", required = false) String codigoBarras,
+            @RequestParam(value = "proveedor", required = false) String proveedor,
+            @RequestParam(value = "color", required = false) String color,
+            @RequestParam(value = "tamano", required = false) String tamano,
+            @RequestParam(value = "unidadMedida", required = false) String unidadMedida,
+            @RequestParam(value = "ubicacion", required = false) String ubicacion,
+            @RequestParam(value = "oferta", required = false, defaultValue = "0") String oferta,
+            @RequestParam(value = "destacado", required = false, defaultValue = "0") String destacado,
             @RequestParam(value = "imagen", required = false) MultipartFile imagen) throws IOException {
+
         Producto producto = productoRepository.findById(id).orElse(null);
-        if (producto == null)
-            return null;
+        if (producto == null) return null;
 
         producto.setNombre(nombre);
         producto.setDescripcion(descripcion);
         producto.setPrecio(precio);
+        producto.setPrecioOferta(precioOferta);
         producto.setStock(stock);
         producto.setEstado(estado);
         producto.setCategoriaId(categoriaId);
+        producto.setMarca(marca);
+        producto.setModelo(modelo);
+        producto.setCodigoBarras(codigoBarras);
+        producto.setProveedor(proveedor);
+        producto.setColor(color);
+        producto.setTamano(tamano);
+        producto.setUnidadMedida(unidadMedida);
+        producto.setUbicacion(ubicacion);
+        producto.setOferta("1".equals(oferta));
+        producto.setDestacado("1".equals(destacado));
 
         if (imagen != null && !imagen.isEmpty()) {
             producto.setImagen(imagen.getBytes());
@@ -92,20 +136,42 @@ public class ProductoController {
             @RequestParam("nombre") String nombre,
             @RequestParam(value = "descripcion", required = false) String descripcion,
             @RequestParam("precio") BigDecimal precio,
+            @RequestParam(value = "precioOferta", required = false) BigDecimal precioOferta,
             @RequestParam("stock") Integer stock,
             @RequestParam("estado") String estado,
             @RequestParam("categoriaId") Long categoriaId,
+            @RequestParam(value = "marca", required = false) String marca,
+            @RequestParam(value = "modelo", required = false) String modelo,
+            @RequestParam(value = "codigoBarras", required = false) String codigoBarras,
+            @RequestParam(value = "proveedor", required = false) String proveedor,
+            @RequestParam(value = "color", required = false) String color,
+            @RequestParam(value = "tamano", required = false) String tamano,
+            @RequestParam(value = "unidadMedida", required = false) String unidadMedida,
+            @RequestParam(value = "ubicacion", required = false) String ubicacion,
+            @RequestParam(value = "oferta", required = false, defaultValue = "0") String oferta,
+            @RequestParam(value = "destacado", required = false, defaultValue = "0") String destacado,
             @RequestParam(value = "imagen", required = false) MultipartFile imagen) throws IOException {
+
         Producto producto = productoRepository.findById(id).orElse(null);
-        if (producto == null)
-            return null;
+        if (producto == null) return null;
 
         producto.setNombre(nombre);
         producto.setDescripcion(descripcion);
         producto.setPrecio(precio);
+        producto.setPrecioOferta(precioOferta);
         producto.setStock(stock);
         producto.setEstado(estado);
         producto.setCategoriaId(categoriaId);
+        producto.setMarca(marca);
+        producto.setModelo(modelo);
+        producto.setCodigoBarras(codigoBarras);
+        producto.setProveedor(proveedor);
+        producto.setColor(color);
+        producto.setTamano(tamano);
+        producto.setUnidadMedida(unidadMedida);
+        producto.setUbicacion(ubicacion);
+        producto.setOferta("1".equals(oferta));
+        producto.setDestacado("1".equals(destacado));
 
         if (imagen != null && !imagen.isEmpty()) {
             producto.setImagen(imagen.getBytes());

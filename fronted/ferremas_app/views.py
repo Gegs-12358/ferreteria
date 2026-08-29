@@ -190,6 +190,30 @@ def pago_exitoso(request):
             print("Respuesta microservicio pedidos:", resp.status_code, resp.text)
             if resp.status_code in (200, 201):
                 pedido_registrado = True
+                # Descontar stock en el microservicio de productos
+                for item in carrito:
+                    producto_id = item.get("id") or item.get("codigo")
+                    cantidad = item.get("cantidad", 1)
+                    if producto_id:
+                        try:
+                            prod_resp = requests.get(f"http://localhost:8085/productos/{producto_id}", timeout=5)
+                            if prod_resp.status_code == 200:
+                                prod_data = prod_resp.json()
+                                nuevo_stock = max(0, (prod_data.get("stock") or 0) - cantidad)
+                                requests.patch(
+                                    f"http://localhost:8085/productos/{producto_id}",
+                                    data={
+                                        "nombre": prod_data.get("nombre", ""),
+                                        "precio": prod_data.get("precio", 0),
+                                        "stock": nuevo_stock,
+                                        "estado": prod_data.get("estado", "activo"),
+                                        "categoriaId": prod_data.get("categoriaId", 1),
+                                    },
+                                    timeout=5
+                                )
+                                print(f"Stock actualizado para producto {producto_id}: {nuevo_stock}")
+                        except Exception as e:
+                            print(f"Error actualizando stock producto {producto_id}:", e)
             else:
                 print("Error al registrar pedido:", resp.status_code, resp.text)
         except Exception as e:
@@ -451,7 +475,7 @@ def lista_pedidos(request):
             response = requests.get('http://localhost:8001/api/pedidos_cliente/')
             if response.status_code == 200:
                 todos = response.json()
-                pedidos_por_aprobar = [p for p in todos if p.get('estado') in ['pendiente', 'por_aprobar', 'entregado_a_vendedor']]
+                pedidos_por_aprobar = [p for p in todos if p.get('estado') in ['pagado', 'pendiente', 'por_aprobar', 'entregado_a_vendedor']]
         except Exception:
             pedidos_por_aprobar = []
     elif usuario_rol == "BODEGUERO":
@@ -467,7 +491,7 @@ def lista_pedidos(request):
             response = requests.get('http://localhost:8001/api/pedidos_cliente/')
             if response.status_code == 200:
                 todos = response.json()
-                pedidos_contador = [p for p in todos if p.get('estado') in ['pagado', 'entregado', 'pendiente_pago']]
+                pedidos_contador = [p for p in todos if p.get('estado') in ['pagado', 'despachado', 'entregado', 'pendiente_pago']]
         except Exception:
             pedidos_contador = []
 
@@ -478,6 +502,51 @@ def lista_pedidos(request):
         "pedidos_bodega": pedidos_bodega,
         "pedidos_contador": pedidos_contador,
     })
+
+@csrf_exempt
+def pedido_transferencia(request):
+    if request.method == "POST":
+        import json
+        data = json.loads(request.body)
+        email = data.get('email') or request.session.get('usuario_email', 'anonimo@ferremas.cl')
+        carrito = data.get('carrito', [])
+        total = data.get('total', 0)
+        direccion = data.get('direccion', 'Sin dirección')
+
+        productos = [
+            {
+                "codigo": str(item.get('id', '')),
+                "nombre": item.get('nombre', ''),
+                "cantidad": item.get('cantidad', 1),
+                "precio_unitario": item.get('precio_unitario', 0)
+            }
+            for item in carrito
+        ]
+
+        pedido_data = {
+            "usuario": email,
+            "productos": productos,
+            "total": total,
+            "direccion": direccion,
+            "tipo_pago": "transferencia",
+            "estado": "pendiente_pago",
+            "datos_pago": {}
+        }
+
+        try:
+            resp = requests.post(
+                "http://localhost:8001/api/pedidos_cliente/",
+                json=pedido_data,
+                timeout=5
+            )
+            if resp.status_code in (200, 201):
+                return JsonResponse({"ok": True})
+            else:
+                return JsonResponse({"ok": False, "error": resp.text})
+        except Exception as e:
+            return JsonResponse({"ok": False, "error": str(e)})
+
+    return JsonResponse({"ok": False, "error": "Método no permitido"})
 
 @csrf_exempt
 def aprobar_pedido(request, pedido_id):
@@ -581,6 +650,23 @@ def registrar_entrega(request, pedido_id):
             messages.error(request, f"Error al registrar entrega: {e}")
     return redirect('lista_pedidos')
 
+@csrf_exempt
+def despachar_pedido(request, pedido_id):
+    if request.method == "POST" and request.session.get('usuario_rol') == "VENDEDOR":
+        try:
+            resp = requests.patch(
+                f'http://localhost:8001/api/pedidos_cliente/{pedido_id}/',
+                json={"estado": "despachado"},
+                timeout=5
+            )
+            if resp.status_code == 200:
+                messages.success(request, "Pedido despachado correctamente.")
+            else:
+                messages.error(request, "No se pudo despachar el pedido.")
+        except Exception as e:
+            messages.error(request, f"Error al despachar: {e}")
+    return redirect('lista_pedidos')
+
 def en_construccion(request):
     return render(request, "HTML/en_construccion.html")
 
@@ -611,7 +697,3 @@ def stripe_checkout(request):
         )
         return JsonResponse({'url': session.url})
     return JsonResponse({'error': 'Método no permitido'}, status=405)
-
-
-
-

@@ -341,7 +341,7 @@ async function mostrarCarritoEnPagina() {
 }
 
 // Cambia el total cuando cambia la moneda
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
   const selectorMoneda = document.getElementById('selector-moneda');
   if (selectorMoneda) {
     selectorMoneda.addEventListener('change', mostrarCarritoEnPagina);
@@ -353,14 +353,14 @@ document.addEventListener('DOMContentLoaded', function() {
   const btnCarrito = document.getElementById('btn-carrito');
   const modalCarrito = document.getElementById('modalCarrito') ? new bootstrap.Modal(document.getElementById('modalCarrito')) : null;
   if (btnCarrito && modalCarrito) {
-    btnCarrito.addEventListener('click', function() {
+    btnCarrito.addEventListener('click', function () {
       actualizarVistaCarrito();
       modalCarrito.show();
     });
   }
 
   // Delegación de eventos para botones del carrito
-  document.addEventListener('click', function(e) {
+  document.addEventListener('click', function (e) {
     if (e.target.classList.contains('btn-add-to-cart') || e.target.closest('.btn-add-to-cart')) {
       const boton = e.target.classList.contains('btn-add-to-cart') ? e.target : e.target.closest('.btn-add-to-cart');
       agregarAlCarrito(boton);
@@ -380,7 +380,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Cambios manuales en la cantidad
   const itemsCarrito = document.getElementById('items-carrito');
   if (itemsCarrito) {
-    itemsCarrito.addEventListener('change', function(e) {
+    itemsCarrito.addEventListener('change', function (e) {
       if (e.target.classList.contains('cantidad-item')) {
         const nuevaCantidad = parseInt(e.target.value) || 1;
         actualizarCantidad(e.target.dataset.index, nuevaCantidad);
@@ -391,7 +391,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Redirigir a la página del carrito desde el modal
   const btnFinalizarCompra = document.getElementById('btn-finalizar-compra');
   if (btnFinalizarCompra) {
-    btnFinalizarCompra.addEventListener('click', function() {
+    btnFinalizarCompra.addEventListener('click', function () {
       window.location.href = "/carrito/";
     });
   }
@@ -404,7 +404,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Procesar pago con Stripe Checkout
   const btnPagarStripe = document.getElementById('btn-pagar-stripe');
   if (btnPagarStripe) {
-    btnPagarStripe.addEventListener('click', async function() {
+    btnPagarStripe.addEventListener('click', async function () {
       const email = prompt("Ingresa tu correo para el recibo de pago:");
       // Validación básica de email
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -442,13 +442,42 @@ document.addEventListener('DOMContentLoaded', function() {
           alert('Error al iniciar pago con Stripe');
         }
       } else if (metodoPago === 'transferencia') {
-        alert('Para transferencias, deposita a la cuenta ... y envía el comprobante a ...');
+        const carritoEnviar = carrito.map(item => ({
+          id: item.id,
+          nombre: item.name,
+          precio_unitario: item.price,
+          cantidad: item.cantidad
+        }));
+        const direccion = localStorage.getItem('direccion_entrega') || "Sin dirección";
+        const total = carrito.reduce((acc, item) => acc + item.price * item.cantidad, 0);
+
+        const resp = await fetch('/pedido_transferencia/', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: email,
+            carrito: carritoEnviar,
+            total: total,
+            direccion: direccion,
+            tipo_entrega: tipoEntrega
+          })
+        });
+
+        const data = await resp.json();
+        if (data.ok) {
+          localStorage.removeItem('carrito');
+          alert('Pedido registrado. Realiza la transferencia a:\nBanco: BCI\nCuenta corriente: 12345678\nRUT: 76.123.456-7\nEnvía el comprobante a pagos@ferremas.cl');
+          window.location.href = '/pedidos/';
+        } else {
+          alert('Error al registrar el pedido: ' + (data.error || 'intenta de nuevo'));
+        }
       }
+
+      // --- ELIMINA el registro de pedido desde el frontend ---
+      // Ya no se debe registrar el pedido ni limpiar el carrito aquí.
+      // El backend se encarga de registrar el pedido y limpiar el carrito de la sesión.
+      // El frontend solo limpia el carrito y actualiza el contador cuando vuelve a pago_exitoso.
     });
   }
-
-  // --- ELIMINA el registro de pedido desde el frontend ---
-  // Ya no se debe registrar el pedido ni limpiar el carrito aquí.
-  // El backend se encarga de registrar el pedido y limpiar el carrito de la sesión.
-  // El frontend solo limpia el carrito y actualiza el contador cuando vuelve a pago_exitoso.
 });

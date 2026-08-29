@@ -6,9 +6,9 @@ from rest_framework.response import Response
 from rest_framework import status
 from .models import TransaccionPago
 from django.http import JsonResponse
+
 import os
 stripe.api_key = os.environ.get('STRIPE_SECRET_KEY')
-
 
 class CrearCheckoutStripe(APIView):
     def post(self, request):

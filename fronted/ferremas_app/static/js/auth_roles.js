@@ -27,6 +27,7 @@ if (loginForm) {
             // Sincroniza con la sesión de Django
             await fetch("/sincronizar_sesion/", {
                 method: "POST",
+                credentials: "same-origin",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ nombre: data.nombre, rol: roles[0], email: data.usuario }) // <--- AGREGA email
             });

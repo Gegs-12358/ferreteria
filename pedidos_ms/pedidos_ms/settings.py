@@ -10,6 +10,9 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.0/ref/settings/
 """
 
+import os
+from dotenv import load_dotenv
+load_dotenv()
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -20,7 +23,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-=u&gki6v1@31=le1^4=c-do=2#^#*bbj%!%^vjd4miw!t*&e91'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-CHANGE-ME-in-.env')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -78,11 +81,11 @@ WSGI_APPLICATION = 'pedidos_ms.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'pedidosdb',
-        'USER': 'pedidosuser',
-        'PASSWORD': 'pedidospass',
-        'HOST': 'localhost',
-        'PORT': '5432',
+        'NAME': os.environ.get('PEDIDOS_DB_NAME', 'pedidosdb'),
+        'USER': os.environ.get('PEDIDOS_DB_USER', 'pedidosuser'),
+        'PASSWORD': os.environ.get('PEDIDOS_DB_PASSWORD'),
+        'HOST': os.environ.get('PEDIDOS_DB_HOST', 'localhost'),
+        'PORT': os.environ.get('PEDIDOS_DB_PORT', '5432'),
     }
 }
 

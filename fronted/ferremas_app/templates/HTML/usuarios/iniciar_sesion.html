@@ -76,8 +76,27 @@
               <div class="input-group">
                 <span class="input-group-text bg-light"><i class="fas fa-lock text-primary"></i></span>
                 <input type="password" class="form-control" id="password" name="password" required>
+                <button type="button" class="input-group-text bg-light" id="toggle-password" style="cursor: pointer;">
+                  <i class="fas fa-eye" id="toggle-password-icon"></i>
+                </button>
               </div>
             </div>
+
+            <script>
+              document.getElementById('toggle-password').addEventListener('click', function () {
+                const passwordInput = document.getElementById('password');
+                const icon = document.getElementById('toggle-password-icon');
+                if (passwordInput.type === 'password') {
+                  passwordInput.type = 'text';
+                  icon.classList.remove('fa-eye');
+                  icon.classList.add('fa-eye-slash');
+                } else {
+                  passwordInput.type = 'password';
+                  icon.classList.remove('fa-eye-slash');
+                  icon.classList.add('fa-eye');
+                }
+              });
+            </script>
             <div class="mb-4 form-check">
               <input type="checkbox" class="form-check-input" id="remember">
               <label class="form-check-label" for="remember">Mantener sesión iniciada</label>

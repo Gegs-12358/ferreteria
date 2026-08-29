@@ -2,6 +2,7 @@ package com.ferremas.auth.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -10,7 +11,8 @@ import java.util.Date;
 
 @Component
 public class JwtUtil {
-    private final String SECRET_KEY = "ferremas_secret_12345678901234567890"; // Usa una clave de al menos 32 caracteres
+    @Value("${jwt.secret}")
+    private String SECRET_KEY; // Se lee desde application.properties / variable de entorno JWT_SECRET
 
     private Key getSigningKey() {
         return Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));

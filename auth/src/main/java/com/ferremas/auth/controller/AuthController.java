@@ -10,6 +10,7 @@ import com.ferremas.auth.security.JwtUtil;
 import com.ferremas.auth.service.UsuarioService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -26,6 +27,8 @@ public class AuthController {
     @Autowired
     private RolRepository rolRepository;
 
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
     @PostMapping("/registro")
     public ResponseEntity<?> registro(@RequestBody UsuarioDTO dto) {
         Usuario usuario = usuarioService.registrar(dto);
@@ -38,7 +41,6 @@ public class AuthController {
         if (usuarioOpt.isPresent()) {
             Usuario usuario = usuarioOpt.get();
             String token = jwtUtil.generateToken(usuario.getEmail());
-            // Suponiendo que Usuario tiene una lista de roles y quieres enviar el primero
             String rol = usuario.getRoles() != null && !usuario.getRoles().isEmpty()
                 ? usuario.getRoles().iterator().next().getNombre()
                 : "CLIENTE";
@@ -46,7 +48,7 @@ public class AuthController {
                 "token", token,
                 "usuario", usuario.getEmail(),
                 "nombre", usuario.getNombre(),
-                "rol", rol // <-- Ahora se envía el rol
+                "rol", rol
             ));
         }
         return ResponseEntity.status(401).body(Map.of("error", "Credenciales inválidas"));
@@ -99,7 +101,12 @@ public class AuthController {
             usuario.setTipoCliente(dto.tipoCliente);
             usuario.setNewsletter(dto.newsletter);
 
-            // ACTUALIZAR ROL
+            // Solo actualiza la contraseña si se envió una no vacía
+            if (dto.password != null && !dto.password.trim().isEmpty()) {
+                usuario.setPassword(passwordEncoder.encode(dto.password));
+            }
+
+            // Actualizar rol
             if (dto.rol != null && !dto.rol.isEmpty()) {
                 Rol nuevoRol = rolRepository.findByNombre(dto.rol).orElse(null);
                 if (nuevoRol != null) {
@@ -109,7 +116,7 @@ public class AuthController {
             }
 
             usuarioRepository.save(usuario);
-            return ResponseEntity.ok(usuario);
+            return ResponseEntity.ok(Map.of("mensaje", "Usuario actualizado correctamente"));
         }
         return ResponseEntity.status(404).body(Map.of("error", "Usuario no encontrado"));
     }

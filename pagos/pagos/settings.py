@@ -10,7 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
+from dotenv import load_dotenv
+load_dotenv()
 from pathlib import Path
+
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,7 +24,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-p+=(g&l^qy!(!r_-icdn0nmy7%5i93(i)1hm&8(r3=!5j25!%y'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-CHANGE-ME-in-.env')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -79,11 +83,11 @@ WSGI_APPLICATION = 'pagos.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'pagosbd',
-        'USER': 'pagos_',
-        'PASSWORD': 'Casa0025*_*',
-        'HOST': 'localhost',
-        'PORT': '5432',
+        'NAME': os.environ.get('PAGOS_DB_NAME', 'pagosbd'),
+        'USER': os.environ.get('PAGOS_DB_USER', 'pagos_'),
+        'PASSWORD': os.environ.get('PAGOS_DB_PASSWORD'),
+        'HOST': os.environ.get('PAGOS_DB_HOST', 'localhost'),
+        'PORT': os.environ.get('PAGOS_DB_PORT', '5432'),
     }
 }
 
