@@ -405,79 +405,39 @@ document.addEventListener('DOMContentLoaded', function () {
   const btnPagarStripe = document.getElementById('btn-pagar-stripe');
   if (btnPagarStripe) {
     btnPagarStripe.addEventListener('click', async function () {
-      const email = prompt("Ingresa tu correo para el recibo de pago:");
-      // Validación básica de email
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!email || !emailRegex.test(email)) {
-        alert("Debes ingresar un correo válido para continuar.");
+      if (carrito.length === 0) {
+        alert('Tu carrito está vacío.');
         return;
       }
-      const tipoEntrega = document.getElementById('tipo-entrega').value;
       const metodoPago = document.getElementById('metodo-pago').value;
-      if (metodoPago === 'stripe') {
-        const carritoEnviar = carrito.map(item => ({
-          id: item.id, // <-- aquí el cambio
-          nombre: item.name,
-          precio_unitario: item.price,
-          cantidad: item.cantidad
-        }));
-        const direccion = localStorage.getItem('direccion_entrega') || "";
-        await fetch('/sincronizar_sesion/', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            carrito: carritoEnviar,
-            direccion: direccion,
-            tipo_pago: 'stripe',
-            tipo_entrega: tipoEntrega,
-            email: email
-          })
+      const rutas = { stripe: '/stripe_checkout/', transferencia: '/pedido_transferencia/' };
+      if (!rutas[metodoPago]) return;
+
+      btnPagarStripe.disabled = true;
+      try {
+        // Solo viajan el id y la cantidad: el servidor busca los precios y calcula el total
+        const resp = await postSeguro(rutas[metodoPago], {
+          carrito: carrito.map(item => ({ id: item.id, cantidad: item.cantidad })),
+          direccion: localStorage.getItem('direccion_entrega') || ''
         });
-        // Aquí va el POST real a Stripe
-        const resp = await fetch('/stripe_checkout/', { method: 'POST' });
         const data = await resp.json();
-        if (data.url) {
-          window.location.href = data.url; // Redirige a Stripe Checkout real
+        if (data.login) {
+          alert(data.error);
+          window.location.href = '/iniciar_sesion/';
+        } else if (!resp.ok) {
+          alert('Error: ' + (data.error || 'intenta de nuevo'));
+        } else if (data.url) {
+          window.location.href = data.url; // Stripe Checkout
         } else {
-          alert('Error al iniciar pago con Stripe');
-        }
-      } else if (metodoPago === 'transferencia') {
-        const carritoEnviar = carrito.map(item => ({
-          id: item.id,
-          nombre: item.name,
-          precio_unitario: item.price,
-          cantidad: item.cantidad
-        }));
-        const direccion = localStorage.getItem('direccion_entrega') || "Sin dirección";
-        const total = carrito.reduce((acc, item) => acc + item.price * item.cantidad, 0);
-
-        const resp = await fetch('/pedido_transferencia/', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: email,
-            carrito: carritoEnviar,
-            total: total,
-            direccion: direccion,
-            tipo_entrega: tipoEntrega
-          })
-        });
-
-        const data = await resp.json();
-        if (data.ok) {
-          localStorage.removeItem('carrito');
-          alert('Pedido registrado. Realiza la transferencia a:\nBanco: BCI\nCuenta corriente: 12345678\nRUT: 76.123.456-7\nEnvía el comprobante a pagos@ferremas.cl');
+          localStorage.removeItem('carritoFerramas');
+          alert('Pedido registrado por ' + formatearPrecio(data.total) + '. Realiza la transferencia a:\nBanco: BCI\nCuenta corriente: 12345678\nRUT: 76.123.456-7\nEnvía el comprobante a pagos@ferremas.cl');
           window.location.href = '/pedidos/';
-        } else {
-          alert('Error al registrar el pedido: ' + (data.error || 'intenta de nuevo'));
         }
+      } catch {
+        alert('No se pudo conectar. Intenta de nuevo.');
+      } finally {
+        btnPagarStripe.disabled = false;
       }
-
-      // --- ELIMINA el registro de pedido desde el frontend ---
-      // Ya no se debe registrar el pedido ni limpiar el carrito aquí.
-      // El backend se encarga de registrar el pedido y limpiar el carrito de la sesión.
-      // El frontend solo limpia el carrito y actualiza el contador cuando vuelve a pago_exitoso.
     });
   }
 });

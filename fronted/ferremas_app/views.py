@@ -1,18 +1,45 @@
-from django.contrib.auth import authenticate, login
-from django.shortcuts import render, redirect
-from django.http import HttpResponse, JsonResponse
-import requests
 import json
-from django.views.decorators.csrf import csrf_exempt
-from django.urls import reverse
-import stripe
-from django.contrib import messages
 
-import os
-stripe.api_key = os.environ.get('STRIPE_SECRET_KEY')
+import jwt
+import requests
+from django.conf import settings
+from django.contrib import messages
+from django.http import JsonResponse
+from django.shortcuts import redirect, render
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
+
+def abrir_sesion(request, token):
+    """Abre la sesión con los datos del token, solo si auth lo firmó."""
+    try:
+        datos = jwt.decode(token or '', settings.JWT_SECRET, algorithms=['HS256'],
+                           options={'require': ['exp', 'sub', 'rol']})
+    except jwt.InvalidTokenError:
+        return False
+    request.session.flush()
+    request.session['jwt'] = token
+    request.session['usuario_email'] = datos['sub']
+    request.session['usuario_nombre'] = datos.get('nombre') or datos['sub']
+    request.session['usuario_rol'] = datos['rol']
+    request.session.set_expiry(max(0, datos['exp'] - datos.get('iat', datos['exp'])) or None)
+    return True
+
+
+def llamar(request, metodo, url, **kwargs):
+    """Llama a otro servicio con el token del usuario."""
+    kwargs.setdefault('timeout', 10)
+    return requests.request(metodo, url, headers={'Authorization': f"Bearer {request.session.get('jwt', '')}"}, **kwargs)
+
+
+def error_de(resp, alternativa):
+    try:
+        return resp.json().get('error') or alternativa
+    except (ValueError, AttributeError):
+        return alternativa
+
 
 def inicio(request):
-    print("Nombre en sesión:", request.session.get('usuario_nombre'))
     return render(request, 'HTML/inicio.html')
 
 # PRODUCTOS
@@ -107,7 +134,7 @@ def registrar_pedido(request):
             ],
             "observaciones": request.POST.get("observaciones")
         }
-        response = requests.post('http://localhost:8001/pedidos', json=data)
+        response = llamar(request, 'POST', f'{settings.PEDIDOS_URL}/pedidos/', json=data)
         if response.status_code == 201:
             mensaje = "¡Pedido registrado correctamente!"
         else:
@@ -118,7 +145,7 @@ def ver_pedidos(request):
     if request.session.get('usuario_rol') not in ["VENDEDOR", "BODEGUERO"]:
         return redirect('inicio')
     try:
-        response = requests.get('http://localhost:8001/pedidos')
+        response = llamar(request, 'GET', f'{settings.PEDIDOS_URL}/pedidos/')
         pedidos = response.json() if response.status_code == 200 else []
     except Exception:
         pedidos = []
@@ -128,109 +155,24 @@ def ver_pedidos(request):
     })
 
 def pago_exitoso(request):
-    """
-    Vista que se llama después de que Stripe confirma el pago.
-    Registra el pedido en el microservicio y limpia el carrito.
-    """
-    carrito = request.session.get('carrito', [])
-    direccion = request.session.get('direccion', '')
-    if not direccion:
-        direccion = "Dirección de prueba 123"  # <--- SOLO PARA PRUEBAS
-    tipo_pago = request.session.get('tipo_pago', 'stripe')
-    datos_pago = request.session.get('datos_pago', {})  # Si tienes info de Stripe
-
-    usuario = request.session.get('usuario_email') or request.session.get('usuario_nombre') or "cliente@correo.com"
-
-    pedido_registrado = False
-    print("DEBUG pago_exitoso - carrito:", carrito)
-    print("DEBUG pago_exitoso - usuario:", usuario)
-    print("DEBUG pago_exitoso - direccion:", direccion)
-    print("DEBUG pago_exitoso - tipo_pago:", tipo_pago)
-
-    # Estructura para la boleta JS
-    detalle_pago = None
-    if carrito:
-        total = sum((item.get("precio_unitario") or item.get("price", 0)) * item.get("cantidad", 1) for item in carrito)
-        detalle_pago = {
-            "carrito": [
-                {
-                    "id": item.get("id") or item.get("codigo"),
-                    "name": item.get("nombre") or item.get("name"),
-                    "price": item.get("precio_unitario") or item.get("price"),
-                    "cantidad": item.get("cantidad"),
-                }
-                for item in carrito
-            ],
-            "total": total
-        }
-
-    if carrito and usuario and direccion and tipo_pago:
-        productos = [
-            {
-                "codigo": item.get("id") or item.get("codigo"),
-                "nombre": item.get("nombre") or item.get("name"),
-                "cantidad": item.get("cantidad"),
-                "precio_unitario": item.get("precio_unitario") or item.get("price"),
-            }
-            for item in carrito
-        ]
-        total = sum(item["cantidad"] * item["precio_unitario"] for item in carrito)
-        pedido_data = {
-            "usuario": usuario,
-            "productos": productos,
-            "total": total,
-            "direccion": direccion,
-            "tipo_pago": tipo_pago,
-            "estado": "pagado",
-            "datos_pago": datos_pago,
-        }
-        print("Pedido a enviar:", json.dumps(pedido_data, indent=2, ensure_ascii=False))
-        try:
-            resp = requests.post("http://localhost:8001/api/pedidos_cliente/", json=pedido_data, timeout=5)
-            print("Respuesta microservicio pedidos:", resp.status_code, resp.text)
-            if resp.status_code in (200, 201):
-                pedido_registrado = True
-                # Descontar stock en el microservicio de productos
-                for item in carrito:
-                    producto_id = item.get("id") or item.get("codigo")
-                    cantidad = item.get("cantidad", 1)
-                    if producto_id:
-                        try:
-                            prod_resp = requests.get(f"http://localhost:8085/productos/{producto_id}", timeout=5)
-                            if prod_resp.status_code == 200:
-                                prod_data = prod_resp.json()
-                                nuevo_stock = max(0, (prod_data.get("stock") or 0) - cantidad)
-                                requests.patch(
-                                    f"http://localhost:8085/productos/{producto_id}",
-                                    data={
-                                        "nombre": prod_data.get("nombre", ""),
-                                        "precio": prod_data.get("precio", 0),
-                                        "stock": nuevo_stock,
-                                        "estado": prod_data.get("estado", "activo"),
-                                        "categoriaId": prod_data.get("categoriaId", 1),
-                                    },
-                                    timeout=5
-                                )
-                                print(f"Stock actualizado para producto {producto_id}: {nuevo_stock}")
-                        except Exception as e:
-                            print(f"Error actualizando stock producto {producto_id}:", e)
-            else:
-                print("Error al registrar pedido:", resp.status_code, resp.text)
-        except Exception as e:
-            print("Error registrando pedido:", e)
-
-        # Limpia el carrito solo si el pedido fue registrado
-        if pedido_registrado:
-            if 'carrito' in request.session:
-                del request.session['carrito']
-
-    return render(request, 'HTML/pedidos/pago_exitoso.html', {
-        "carrito": carrito,
-        "direccion": direccion,
-        "tipo_pago": tipo_pago,
-        "pedido_registrado": pedido_registrado,
-        "detalle_pago": json.dumps(detalle_pago) if detalle_pago else None,
-    })
+    """Stripe devuelve aquí al cliente. Abrir esta página no basta: el servicio de pagos lo confirma con Stripe."""
+    session_id = request.GET.get('session_id')
+    if not session_id or not request.session.get('jwt'):
+        return redirect('pago_erroneo')
+    try:
+        resp = llamar(request, 'POST', f'{settings.PAGOS_URL}/pagos/confirmar/', json={'session_id': session_id}, timeout=30)
+    except requests.RequestException:
+        resp = None
+    if resp is None or resp.status_code != 200:
+        mensaje = 'No pudimos confirmar el pago. Revisa "Mis compras" antes de intentarlo otra vez.'
+        return render(request, 'HTML/pedidos/pago_error.html',
+                      {'mensaje': error_de(resp, mensaje) if resp is not None else mensaje}, status=402)
+    pedido = resp.json()['pedido']
+    return render(request, 'HTML/pedidos/pago_exitoso.html', {'detalle_pago': {
+        'carrito': [{'id': p['codigo'], 'name': p['nombre'], 'price': p['precio_unitario'], 'cantidad': p['cantidad']}
+                    for p in pedido['productos']],
+        'total': pedido['total'],
+    }})
 
 def pago_erroneo(request):
     return render(request, 'HTML/pedidos/pago_error.html', {
@@ -262,54 +204,8 @@ def crud(request):
 def crud_usuarios(request):
     if request.session.get('usuario_rol') != "ADMIN":
         return redirect('inicio')
-    try:
-        respuesta = requests.get("http://localhost:8084/api/auth/usuarios", timeout=5)
-        if respuesta.status_code == 200:
-            usuarios = respuesta.json()
-        else:
-            usuarios = []
-    except Exception as e:
-        usuarios = []
-    return render(request, 'HTML/admin/crud_usuarios.html', {'usuarios': usuarios})
-
-def usuario_crear(request):
-    if request.method == "POST":
-        datos = {
-            "nombre": request.POST.get("nombre"),
-            "apellido": request.POST.get("apellido"),
-            "email": request.POST.get("email"),
-            "password": request.POST.get("password"),
-            "telefono": request.POST.get("telefono"),
-            "fechaNacimiento": request.POST.get("fecha_nacimiento"),
-            "direccion": request.POST.get("direccion"),
-            "tipoCliente": request.POST.get("tipo_cliente"),
-            "newsletter": request.POST.get("newsletter") == "on",
-            "rol": request.POST.get("rol"),
-        }
-        requests.post("http://localhost:8084/api/auth/registro", json=datos)
-        return redirect(reverse('crud_usuarios'))
-    return render(request, "HTML/admin/usuario_form.html", {"accion": "Crear"})
-
-def usuario_editar(request, usuario_id):
-    usuario = requests.get(f"http://localhost:8084/api/auth/usuarios/{usuario_id}").json()
-    if request.method == "POST":
-        datos = {
-            "nombre": request.POST.get("nombre"),
-            "apellido": request.POST.get("apellido"),
-            "email": request.POST.get("email"),
-            "telefono": request.POST.get("telefono"),
-            "fechaNacimiento": request.POST.get("fecha_nacimiento"),
-            "direccion": request.POST.get("direccion"),
-            "tipoCliente": request.POST.get("tipo_cliente"),
-            "newsletter": request.POST.get("newsletter") == "on",
-        }
-        requests.put(f"http://localhost:8084/api/auth/usuarios/{usuario_id}", json=datos)
-        return redirect(reverse('crud_usuarios'))
-    return render(request, "HTML/admin/usuario_form.html", {"usuario": usuario, "accion": "Editar"})
-
-def usuario_eliminar(request, usuario_id):
-    requests.delete(f"http://localhost:8084/api/auth/usuarios/{usuario_id}")
-    return redirect(reverse('crud_usuarios'))
+    # La lista la carga crud_usuarios.js con el token del administrador
+    return render(request, 'HTML/admin/crud_usuarios.html')
 
 # BASE
 def base(request):
@@ -323,65 +219,27 @@ def webpay_callback(request):
         return JsonResponse({"status": "ok"})
     return JsonResponse({"error": "Método no permitido"}, status=405)
 
-def registrar_usuario(request):
-    mensaje = None
-    exito = False
-    if request.method == "POST":
-        datos = {
-            "nombre": request.POST.get("nombre"),
-            "apellido": request.POST.get("apellido"),
-            "email": request.POST.get("email"),
-            "password": request.POST.get("password"),
-            "telefono": request.POST.get("telefono"),
-            "fecha_nacimiento": request.POST.get("fecha_nacimiento"),
-            "direccion": request.POST.get("direccion"),
-            "tipo_cliente": request.POST.get("tipo_cliente"),
-        }
-        url = "http://localhost:8084/api/usuarios"
-        respuesta = requests.post(url, json=datos)
-        if respuesta.status_code == 200:
-            mensaje = "Usuario creado correctamente. Ahora puedes iniciar sesión."
-            exito = True
-        else:
-            mensaje = "Error al crear usuario: " + respuesta.text
-    return render(request, "HTML/usuarios/registrate.html", {"mensaje": mensaje, "exito": exito})
-
 def iniciar_sesion(request):
     mensaje = None
     if request.method == 'POST':
-        data = {
-            "email": request.POST.get('email'),
-            "password": request.POST.get('password')
-        }
         try:
-            response = requests.post(
-                "http://localhost:8084/api/auth/login",
-                json=data,
-                timeout=5
-            )
-            if response.status_code == 200:
-                respuesta_json = response.json()
-                token = respuesta_json.get('token')
-                nombre = respuesta_json.get('nombre')
-                email = respuesta_json.get('email')
-                rol = respuesta_json.get('rol')
-                request.session['jwt'] = token
-                if nombre:
-                    request.session['usuario_nombre'] = nombre
-                if email:
-                    request.session['usuario_email'] = email
-                request.session['usuario_rol'] = rol
+            response = requests.post(f'{settings.AUTH_URL}/api/auth/login', json={
+                "email": request.POST.get('email'),
+                "password": request.POST.get('password'),
+            }, timeout=5)
+            if response.status_code == 200 and abrir_sesion(request, response.json().get('token')):
                 return redirect('inicio')
-            else:
-                mensaje = response.json().get('error', 'Credenciales inválidas.')
-        except Exception as e:
-            mensaje = f"Error de conexión: {e}"
+            mensaje = 'Credenciales inválidas.'
+        except requests.RequestException:
+            mensaje = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
     return render(request, 'HTML/usuarios/iniciar_sesion.html', {'mensaje': mensaje})
 
-@csrf_exempt
+
+@require_POST
 def cerrar_sesion(request):
     request.session.flush()
     return JsonResponse({"ok": True})
+
 
 def registrate(request):
     mensaje = None
@@ -400,7 +258,7 @@ def registrate(request):
         }
         try:
             response = requests.post(
-                "http://localhost:8084/api/auth/registro",
+                f'{settings.AUTH_URL}/api/auth/registro',
                 json=data,
                 timeout=5
             )
@@ -408,292 +266,133 @@ def registrate(request):
                 mensaje = "¡Registro exitoso! Ahora puedes iniciar sesión."
                 exito = True
             else:
-                mensaje = response.json().get('error', 'Error en el registro.')
-        except Exception as e:
-            mensaje = f"Error de conexión: {e}"
+                mensaje = error_de(response, 'Error en el registro.')
+        except requests.RequestException:
+            mensaje = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
     return render(request, 'HTML/usuarios/registrate.html', {'mensaje': mensaje, 'exito': exito})
 
-def vista_admin(request):
-    if request.session.get('usuario_rol') != "ADMIN":
-        return redirect('inicio')
-    # ... lógica de administrador ...
-
-def vista_vendedor(request):
-    if request.session.get('usuario_rol') != "VENDEDOR":
-        return redirect('inicio')
-    # ... lógica de vendedor ...
-
-def vista_bodeguero(request):
-    if request.session.get('usuario_rol') != "BODEGUERO":
-        return redirect('inicio')
-    # ... lógica de bodeguero ...
-
-def vista_contador(request):
-    if request.session.get('usuario_rol') != "CONTADOR":
-        return redirect('inicio')
-    # ... lógica de contador ...
-
-# --- SINCRONIZAR SESIÓN PARA LOGIN JS ---
-@csrf_exempt
+# --- SESIÓN PARA EL LOGIN HECHO CON JS ---
+@require_POST
 def sincronizar_sesion(request):
-    if request.method == "POST":
-        data = json.loads(request.body)
-        if 'nombre' in data:
-            request.session['usuario_nombre'] = data.get('nombre')
-        if 'rol' in data:
-            request.session['usuario_rol'] = data.get('rol')
-        if 'email' in data:
-            request.session['usuario_email'] = data.get('email')
-        if 'carrito' in data:
-            request.session['carrito'] = data['carrito']
-        if 'direccion' in data:
-            request.session['direccion'] = data['direccion']
-        if 'tipo_pago' in data:
-            request.session['tipo_pago'] = data['tipo_pago']
-        if 'tipo_entrega' in data:
-            request.session['tipo_entrega'] = data['tipo_entrega']
-        return JsonResponse({"ok": True})
-    return JsonResponse({"error": "Método no permitido"}, status=405)
+    """Recibe solo el token. El rol y el correo salen de su contenido firmado, no de lo que diga el navegador."""
+    try:
+        token = json.loads(request.body).get('token')
+    except (ValueError, AttributeError):
+        token = None
+    if not isinstance(token, str) or not abrir_sesion(request, token):
+        return JsonResponse({"error": "Token inválido"}, status=401)
+    return JsonResponse({"ok": True})
+
+
+# Qué pedidos ve cada rol del personal
+ESTADOS_POR_ROL = {
+    "VENDEDOR": ("pedidos_por_aprobar", ['pagado', 'pendiente', 'por_aprobar', 'entregado_a_vendedor']),
+    "BODEGUERO": ("pedidos_bodega", ['aprobado', 'preparacion']),
+    "CONTADOR": ("pedidos_contador", ['pagado', 'despachado', 'entregado', 'pendiente_pago']),
+}
+
 
 def lista_pedidos(request):
-    usuario_rol = request.session.get('usuario_rol')
-    usuario_email = request.session.get('usuario_email')
-    pedidos_cliente = []
-    pedidos_por_aprobar = []
-    pedidos_bodega = []
-    pedidos_contador = []
+    rol = request.session.get('usuario_rol')
+    contexto = {"usuario_rol": rol}
+    if rol == "CLIENTE" or rol in ESTADOS_POR_ROL:
+        try:
+            response = llamar(request, 'GET', f'{settings.PEDIDOS_URL}/api/pedidos_cliente/')
+            pedidos = response.json() if response.status_code == 200 else []
+        except (requests.RequestException, ValueError):
+            pedidos = []
+        if rol == "CLIENTE":
+            contexto["pedidos_cliente"] = pedidos
+        else:
+            nombre, estados = ESTADOS_POR_ROL[rol]
+            contexto[nombre] = [p for p in pedidos if p.get('estado') in estados]
+    return render(request, "HTML/pedidos/lista_pedidos.html", contexto)
 
-    if usuario_rol == "CLIENTE":
-        try:
-            response = requests.get(f'http://localhost:8001/api/pedidos_cliente/?email={usuario_email}')
-            if response.status_code == 200:
-                pedidos_cliente = response.json()
-        except Exception:
-            pedidos_cliente = []
-    elif usuario_rol == "VENDEDOR":
-        try:
-            response = requests.get('http://localhost:8001/api/pedidos_cliente/')
-            if response.status_code == 200:
-                todos = response.json()
-                pedidos_por_aprobar = [p for p in todos if p.get('estado') in ['pagado', 'pendiente', 'por_aprobar', 'entregado_a_vendedor']]
-        except Exception:
-            pedidos_por_aprobar = []
-    elif usuario_rol == "BODEGUERO":
-        try:
-            response = requests.get('http://localhost:8001/api/pedidos_cliente/')
-            if response.status_code == 200:
-                todos = response.json()
-                pedidos_bodega = [p for p in todos if p.get('estado') in ['aprobado', 'preparacion']]
-        except Exception:
-            pedidos_bodega = []
-    elif usuario_rol == "CONTADOR":
-        try:
-            response = requests.get('http://localhost:8001/api/pedidos_cliente/')
-            if response.status_code == 200:
-                todos = response.json()
-                pedidos_contador = [p for p in todos if p.get('estado') in ['pagado', 'despachado', 'entregado', 'pendiente_pago']]
-        except Exception:
-            pedidos_contador = []
 
-    return render(request, "HTML/pedidos/lista_pedidos.html", {
-        "usuario_rol": usuario_rol,
-        "pedidos_cliente": pedidos_cliente,
-        "pedidos_por_aprobar": pedidos_por_aprobar,
-        "pedidos_bodega": pedidos_bodega,
-        "pedidos_contador": pedidos_contador,
-    })
+def crear_pedido(request, tipo_pago):
+    """Devuelve (pedido, None) o (None, respuesta de error). De los productos solo viajan el id y la cantidad."""
+    if not request.session.get('jwt'):
+        return None, JsonResponse({'error': 'Inicia sesión para comprar', 'login': True}, status=401)
+    try:
+        datos = json.loads(request.body)
+        carrito = [{'id': i.get('id'), 'cantidad': i.get('cantidad')} for i in datos.get('carrito', [])]
+    except (ValueError, AttributeError, TypeError):
+        return None, JsonResponse({'error': 'Datos inválidos'}, status=400)
+    try:
+        resp = llamar(request, 'POST', f'{settings.PEDIDOS_URL}/api/pedidos_cliente/',
+                      json={'carrito': carrito, 'direccion': datos.get('direccion'), 'tipo_pago': tipo_pago}, timeout=30)
+    except requests.RequestException:
+        return None, JsonResponse({'error': 'No se pudo registrar el pedido. Intenta de nuevo.'}, status=502)
+    if resp.status_code == 401:
+        request.session.flush()
+        return None, JsonResponse({'error': 'Tu sesión venció. Inicia sesión otra vez.', 'login': True}, status=401)
+    if resp.status_code != 201:
+        return None, JsonResponse({'error': error_de(resp, 'No se pudo registrar el pedido')}, status=400)
+    return resp.json(), None
 
-@csrf_exempt
+
+@require_POST
 def pedido_transferencia(request):
-    if request.method == "POST":
-        import json
-        data = json.loads(request.body)
-        email = data.get('email') or request.session.get('usuario_email', 'anonimo@ferremas.cl')
-        carrito = data.get('carrito', [])
-        total = data.get('total', 0)
-        direccion = data.get('direccion', 'Sin dirección')
+    pedido, error = crear_pedido(request, 'transferencia')
+    return error or JsonResponse({"ok": True, "id": pedido['id'], "total": pedido['total']})
 
-        productos = [
-            {
-                "codigo": str(item.get('id', '')),
-                "nombre": item.get('nombre', ''),
-                "cantidad": item.get('cantidad', 1),
-                "precio_unitario": item.get('precio_unitario', 0)
-            }
-            for item in carrito
-        ]
 
-        pedido_data = {
-            "usuario": email,
-            "productos": productos,
-            "total": total,
-            "direccion": direccion,
-            "tipo_pago": "transferencia",
-            "estado": "pendiente_pago",
-            "datos_pago": {}
-        }
+@require_POST
+def stripe_checkout(request):
+    pedido, error = crear_pedido(request, 'stripe')
+    if error:
+        return error
+    try:
+        resp = llamar(request, 'POST', f'{settings.PAGOS_URL}/pagos/checkout/', json={'pedido_id': pedido['id']}, timeout=30)
+    except requests.RequestException:
+        return JsonResponse({'error': 'No se pudo iniciar el pago. Intenta de nuevo.'}, status=502)
+    if resp.status_code != 200:
+        return JsonResponse({'error': error_de(resp, 'No se pudo iniciar el pago')}, status=502)
+    return JsonResponse({'url': resp.json()['url']})
 
-        try:
-            resp = requests.post(
-                "http://localhost:8001/api/pedidos_cliente/",
-                json=pedido_data,
-                timeout=5
-            )
-            if resp.status_code in (200, 201):
-                return JsonResponse({"ok": True})
-            else:
-                return JsonResponse({"ok": False, "error": resp.text})
-        except Exception as e:
-            return JsonResponse({"ok": False, "error": str(e)})
 
-    return JsonResponse({"ok": False, "error": "Método no permitido"})
+@require_POST
+def cambiar_estado(request, pedido_id, estado, exito):
+    """El permiso lo decide pedidos_ms según el rol del token y el estado actual del pedido."""
+    try:
+        resp = llamar(request, 'PATCH', f'{settings.PEDIDOS_URL}/api/pedidos_cliente/{pedido_id}/',
+                      json={"estado": estado}, timeout=30)
+        if resp.status_code == 200:
+            messages.success(request, exito)
+        else:
+            messages.error(request, error_de(resp, 'No se pudo actualizar el pedido.'))
+    except requests.RequestException:
+        messages.error(request, 'No se pudo conectar con el servicio de pedidos.')
+    return redirect('lista_pedidos')
 
-@csrf_exempt
+
 def aprobar_pedido(request, pedido_id):
-    if request.method == "POST" and request.session.get('usuario_rol') == "VENDEDOR":
-        try:
-            resp = requests.patch(
-                f'http://localhost:8001/api/pedidos_cliente/{pedido_id}/',
-                json={"estado": "aprobado"},
-                timeout=5
-            )
-            if resp.status_code == 200:
-                messages.success(request, "Pedido aprobado correctamente.")
-            else:
-                messages.error(request, "No se pudo aprobar el pedido.")
-        except Exception as e:
-            messages.error(request, f"Error al aprobar pedido: {e}")
-    return redirect('lista_pedidos')
+    return cambiar_estado(request, pedido_id, 'aprobado', 'Pedido aprobado correctamente.')
 
-@csrf_exempt
+
 def rechazar_pedido(request, pedido_id):
-    if request.method == "POST" and request.session.get('usuario_rol') == "VENDEDOR":
-        try:
-            resp = requests.patch(
-                f'http://localhost:8001/api/pedidos_cliente/{pedido_id}/',
-                json={"estado": "rechazado"},
-                timeout=5
-            )
-            if resp.status_code == 200:
-                messages.success(request, "Pedido rechazado correctamente.")
-            else:
-                messages.error(request, "No se pudo rechazar el pedido.")
-        except Exception as e:
-            messages.error(request, f"Error al rechazar pedido: {e}")
-    return redirect('lista_pedidos')
+    return cambiar_estado(request, pedido_id, 'rechazado', 'Pedido rechazado correctamente.')
 
-@csrf_exempt
+
 def preparar_pedido(request, pedido_id):
-    if request.method == "POST" and request.session.get('usuario_rol') == "BODEGUERO":
-        try:
-            resp = requests.patch(
-                f'http://localhost:8001/api/pedidos_cliente/{pedido_id}/',
-                json={"estado": "preparacion"},
-                timeout=5
-            )
-            if resp.status_code == 200:
-                messages.success(request, "Pedido puesto en preparación correctamente.")
-            else:
-                messages.error(request, "No se pudo poner el pedido en preparación.")
-        except Exception as e:
-            messages.error(request, f"Error al preparar pedido: {e}")
-    return redirect('lista_pedidos')
+    return cambiar_estado(request, pedido_id, 'preparacion', 'Pedido puesto en preparación correctamente.')
 
-@csrf_exempt
+
 def entregar_a_vendedor(request, pedido_id):
-    if request.method == "POST" and request.session.get('usuario_rol') == "BODEGUERO":
-        try:
-            resp = requests.patch(
-                f'http://localhost:8001/api/pedidos_cliente/{pedido_id}/',
-                json={"estado": "entregado_a_vendedor"},
-                timeout=5
-            )
-            if resp.status_code == 200:
-                messages.success(request, "Pedido entregado al vendedor correctamente.")
-            else:
-                messages.error(request, "No se pudo entregar el pedido al vendedor.")
-        except Exception as e:
-            messages.error(request, f"Error al entregar a vendedor: {e}")
-    return redirect('lista_pedidos')
+    return cambiar_estado(request, pedido_id, 'entregado_a_vendedor', 'Pedido entregado al vendedor correctamente.')
 
-@csrf_exempt
+
 def confirmar_pago(request, pedido_id):
-    if request.method == "POST" and request.session.get('usuario_rol') == "CONTADOR":
-        try:
-            resp = requests.patch(
-                f'http://localhost:8001/api/pedidos_cliente/{pedido_id}/',
-                json={"estado": "aprobado"},
-                timeout=5
-            )
-            if resp.status_code == 200:
-                messages.success(request, "Pago confirmado correctamente.")
-            else:
-                messages.error(request, "No se pudo confirmar el pago.")
-        except Exception as e:
-            messages.error(request, f"Error al confirmar pago: {e}")
-    return redirect('lista_pedidos')
+    return cambiar_estado(request, pedido_id, 'aprobado', 'Pago confirmado correctamente.')
 
-@csrf_exempt
+
 def registrar_entrega(request, pedido_id):
-    if request.method == "POST" and request.session.get('usuario_rol') == "CONTADOR":
-        try:
-            resp = requests.patch(
-                f'http://localhost:8001/api/pedidos_cliente/{pedido_id}/',
-                json={"estado": "entregado"},
-                timeout=5
-            )
-            if resp.status_code == 200:
-                messages.success(request, "Entrega registrada correctamente.")
-            else:
-                messages.error(request, "No se pudo registrar la entrega.")
-        except Exception as e:
-            messages.error(request, f"Error al registrar entrega: {e}")
-    return redirect('lista_pedidos')
+    return cambiar_estado(request, pedido_id, 'entregado', 'Entrega registrada correctamente.')
 
-@csrf_exempt
+
 def despachar_pedido(request, pedido_id):
-    if request.method == "POST" and request.session.get('usuario_rol') == "VENDEDOR":
-        try:
-            resp = requests.patch(
-                f'http://localhost:8001/api/pedidos_cliente/{pedido_id}/',
-                json={"estado": "despachado"},
-                timeout=5
-            )
-            if resp.status_code == 200:
-                messages.success(request, "Pedido despachado correctamente.")
-            else:
-                messages.error(request, "No se pudo despachar el pedido.")
-        except Exception as e:
-            messages.error(request, f"Error al despachar: {e}")
-    return redirect('lista_pedidos')
+    return cambiar_estado(request, pedido_id, 'despachado', 'Pedido despachado correctamente.')
+
 
 def en_construccion(request):
     return render(request, "HTML/en_construccion.html")
-
-@csrf_exempt
-def stripe_checkout(request):
-    if request.method == "POST":
-        carrito = request.session.get('carrito', [])
-        usuario_email = request.session.get('usuario_email', '')
-        if not carrito:
-            return JsonResponse({'error': 'Carrito vacío'}, status=400)
-        line_items = []
-        for item in carrito:
-            line_items.append({
-                'price_data': {
-                    'currency': 'clp',
-                    'product_data': {'name': item.get('nombre') or item.get('name')},
-                    'unit_amount': int(item.get('precio_unitario', item.get('price', 0)) * 100),
-                },
-                'quantity': item.get('cantidad', 1),
-            })
-        session = stripe.checkout.Session.create(
-            payment_method_types=['card'],
-            line_items=line_items,
-            mode='payment',
-            customer_email=usuario_email,
-            success_url=request.build_absolute_uri('/pago_exitoso/'),
-            cancel_url=request.build_absolute_uri('/carrito/'),
-        )
-        return JsonResponse({'url': session.url})
-    return JsonResponse({'error': 'Método no permitido'}, status=405)

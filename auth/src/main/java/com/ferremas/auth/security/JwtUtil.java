@@ -2,6 +2,7 @@ package com.ferremas.auth.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -12,15 +13,23 @@ import java.util.Date;
 @Component
 public class JwtUtil {
     @Value("${jwt.secret}")
-    private String SECRET_KEY; // Se lee desde application.properties / variable de entorno JWT_SECRET
+    private String SECRET_KEY; // Viene de la variable de entorno JWT_SECRET
+
+    // Detiene el arranque si la clave es demasiado corta para HS256 (mínimo 32 bytes)
+    @PostConstruct
+    void validarClave() {
+        getSigningKey();
+    }
 
     private Key getSigningKey() {
         return Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String generateToken(String email) {
+    public String generateToken(String email, String nombre, String rol) {
         return Jwts.builder()
                 .setSubject(email)
+                .claim("nombre", nombre)
+                .claim("rol", rol) // Los demás servicios deciden permisos con este dato firmado
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + 86400000)) // 1 día
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)

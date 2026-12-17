@@ -27,13 +27,13 @@ function listarUsuarios() {
                         <button class="btn btn-warning btn-sm" onclick="editarUsuario('${usuario.id}')"><i class="fas fa-edit"></i></button>
                         <button class="btn btn-danger btn-sm" onclick="eliminarUsuario('${usuario.id}')"><i class="fas fa-trash"></i></button>
                     </td>
-                    <td>${usuario.nombre || ""}</td>
-                    <td>${usuario.apellido || ""}</td>
-                    <td>${usuario.email || ""}</td>
-                    <td>${usuario.telefono || ""}</td>
+                    <td>${escaparHtml(usuario.nombre)}</td>
+                    <td>${escaparHtml(usuario.apellido)}</td>
+                    <td>${escaparHtml(usuario.email)}</td>
+                    <td>${escaparHtml(usuario.telefono)}</td>
                     <td>${usuario.fechaNacimiento ? usuario.fechaNacimiento.substring(0,10) : ""}</td>
-                    <td>${usuario.direccion || ""}</td>
-                    <td>${usuario.tipoCliente || ""}</td>
+                    <td>${escaparHtml(usuario.direccion)}</td>
+                    <td>${escaparHtml(usuario.tipoCliente)}</td>
                     <td>${usuario.newsletter ? "Sí" : "No"}</td>
                     <td>${usuario.rol || (usuario.roles && usuario.roles.length > 0 ? usuario.roles[0].nombre : '')}</td>
                 </tr>
@@ -169,13 +169,13 @@ document.getElementById("form-busqueda-usuarios").addEventListener("submit", fun
                         <button class="btn btn-warning btn-sm" onclick="editarUsuario('${usuario.id}')"><i class="fas fa-edit"></i></button>
                         <button class="btn btn-danger btn-sm" onclick="eliminarUsuario('${usuario.id}')"><i class="fas fa-trash"></i></button>
                     </td>
-                    <td>${usuario.nombre || ""}</td>
-                    <td>${usuario.apellido || ""}</td>
-                    <td>${usuario.email || ""}</td>
-                    <td>${usuario.telefono || ""}</td>
+                    <td>${escaparHtml(usuario.nombre)}</td>
+                    <td>${escaparHtml(usuario.apellido)}</td>
+                    <td>${escaparHtml(usuario.email)}</td>
+                    <td>${escaparHtml(usuario.telefono)}</td>
                     <td>${usuario.fechaNacimiento ? usuario.fechaNacimiento.substring(0,10) : ""}</td>
-                    <td>${usuario.direccion || ""}</td>
-                    <td>${usuario.tipoCliente || ""}</td>
+                    <td>${escaparHtml(usuario.direccion)}</td>
+                    <td>${escaparHtml(usuario.tipoCliente)}</td>
                     <td>${usuario.newsletter ? "Sí" : "No"}</td>
                     <td>${usuario.rol || (usuario.roles && usuario.roles.length > 0 ? usuario.roles[0].nombre : '')}</td>
                 </tr>

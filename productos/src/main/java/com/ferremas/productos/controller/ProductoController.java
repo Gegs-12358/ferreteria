@@ -2,12 +2,14 @@ package com.ferremas.productos.controller;
 
 import com.ferremas.productos.model.Producto;
 import com.ferremas.productos.repository.ProductoRepository;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/productos")
@@ -178,6 +180,18 @@ public class ProductoController {
         }
 
         return productoRepository.save(producto);
+    }
+
+    // Solo lo llama pedidos_ms, con un token de rol SERVICIO
+    @PostMapping("/{id}/descontar-stock")
+    public ResponseEntity<?> descontarStock(@PathVariable Long id, @RequestParam("cantidad") int cantidad) {
+        if (cantidad < 1) {
+            return ResponseEntity.badRequest().body(Map.of("error", "La cantidad debe ser mayor que cero"));
+        }
+        if (productoRepository.descontarStock(id, cantidad) == 0) {
+            return ResponseEntity.status(409).body(Map.of("error", "Producto inexistente o sin stock suficiente"));
+        }
+        return ResponseEntity.ok(Map.of("ok", true));
     }
 
     @GetMapping("/buscar")

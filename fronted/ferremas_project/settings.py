@@ -9,6 +9,7 @@ https://docs.djangoproject.com/en/5.0/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.0/ref/settings/
 """
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 load_dotenv()
 from pathlib import Path
@@ -134,3 +135,12 @@ STATICFILES_DIRS = [os.path.join(BASE_DIR, 'ferremas_app/static')]
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGOUT_REDIRECT_URL = 'iniciar_sesion'
+
+# Clave compartida con auth para verificar los tokens. Sin valor por defecto.
+JWT_SECRET = os.environ.get('JWT_SECRET', '')
+if len(JWT_SECRET.encode()) < 32:
+    raise ImproperlyConfigured('Falta JWT_SECRET en el .env (mínimo 32 caracteres, la misma clave que usa auth).')
+
+AUTH_URL = os.environ.get('AUTH_URL', 'http://localhost:8084')
+PEDIDOS_URL = os.environ.get('PEDIDOS_URL', 'http://localhost:8001')
+PAGOS_URL = os.environ.get('PAGOS_URL', 'http://localhost:8000')

@@ -1,0 +1,8 @@
+django>=5.2,<5.3
+djangorestframework
+psycopg2-binary
+django-cors-headers
+python-dotenv
+PyJWT
+requests
+stripe

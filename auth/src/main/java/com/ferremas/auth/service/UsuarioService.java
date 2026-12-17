@@ -43,20 +43,7 @@ public class UsuarioService {
     }
 
     public Optional<Usuario> login(String email, String password) {
-        System.out.println("Email recibido: '" + email + "'");
-        System.out.println("Password recibido: '" + password + "'");
-        Optional<Usuario> usuarioOpt = usuarioRepository.findByEmail(email);
-        if (usuarioOpt.isPresent()) {
-            System.out.println("Usuario encontrado: " + usuarioOpt.get().getEmail());
-            if (passwordEncoder.matches(password, usuarioOpt.get().getPassword())) {
-                System.out.println("Contraseña correcta");
-                return usuarioOpt;
-            } else {
-                System.out.println("Contraseña incorrecta");
-            }
-        } else {
-            System.out.println("Usuario no encontrado");
-        }
-        return Optional.empty();
+        return usuarioRepository.findByEmail(email)
+                .filter(usuario -> passwordEncoder.matches(password, usuario.getPassword()));
     }
 }

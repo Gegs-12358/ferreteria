@@ -1,6 +1,6 @@
 from django.urls import path
 from . import views
-from .views import registrar_pedido, ver_pedidos, webpay_callback, registrar_usuario, stripe_checkout
+from .views import registrar_pedido, ver_pedidos, webpay_callback, stripe_checkout
 
 from django.contrib.auth.views import LogoutView
 
@@ -44,9 +44,6 @@ urlpatterns = [
     path('logout/', LogoutView.as_view(next_page='inicio'), name='logout'),
     path('cerrar_sesion/', views.cerrar_sesion, name='cerrar_sesion'),
     path('usuarios/crud/', views.crud_usuarios, name='crud_usuarios'),
-    path('usuarios/crear/', views.usuario_crear, name='usuario_crear'),
-    path('usuarios/editar/<uuid:usuario_id>/', views.usuario_editar, name='usuario_editar'),
-    path('usuarios/eliminar/<uuid:usuario_id>/', views.usuario_eliminar, name='usuario_eliminar'),
     path('pagos/', views.pagos, name='pagos'),
     path('compras/', views.compras, name='compras'),
     path('sincronizar_sesion/', views.sincronizar_sesion, name='sincronizar_sesion'),  # <-- Agrega esta línea

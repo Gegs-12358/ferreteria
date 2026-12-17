@@ -17,9 +17,7 @@
   </a>
 </div>
 {% if detalle_pago %}
-<script id="detalle-pago-backend" type="application/json">
-{{ detalle_pago|safe }}
-</script>
+{{ detalle_pago|json_script:"detalle-pago-backend" }}
 {% endif %}
 
 <script>
@@ -42,10 +40,8 @@ function formatearMoneda(valor, moneda, valorDolar) {
 
 async function renderBoleta(moneda) {
   const boleta = document.getElementById('boleta-pago');
-  let detalle = JSON.parse(localStorage.getItem('detallePago'));
-  if ((!detalle || !detalle.carrito || detalle.carrito.length === 0) && document.getElementById('detalle-pago-backend')) {
-    detalle = JSON.parse(document.getElementById('detalle-pago-backend').textContent);
-  }
+  const datos = document.getElementById('detalle-pago-backend');
+  const detalle = datos ? JSON.parse(datos.textContent) : null;
   if (!detalle || !detalle.carrito || detalle.carrito.length === 0) {
     boleta.innerHTML = "<p>No hay información de pago disponible.</p>";
     return;
@@ -68,7 +64,7 @@ async function renderBoleta(moneda) {
       <tbody>`;
   detalle.carrito.forEach(item => {
     html += `<tr>
-      <td>${item.name}</td>
+      <td>${escaparHtml(item.name)}</td>
       <td>${item.cantidad}</td>
       <td>${formatearMoneda(item.price, moneda, valorDolar)}</td>
       <td>${formatearMoneda(item.price * item.cantidad, moneda, valorDolar)}</td>
