@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 load_dotenv()
 from pathlib import Path
@@ -137,3 +138,18 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:8000",
     "http://localhost:8000",
 ]
+
+# Clave compartida con auth para verificar los tokens. Sin valor por defecto.
+JWT_SECRET = os.environ.get('JWT_SECRET', '')
+if len(JWT_SECRET.encode()) < 32:
+    raise ImproperlyConfigured('Falta JWT_SECRET en el .env (mínimo 32 caracteres, la misma clave que usa auth).')
+
+# Por defecto, todo endpoint exige un token válido
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': ['pagos_app.autenticacion.JWTAuthentication'],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'UNAUTHENTICATED_USER': None,
+}
+
+PEDIDOS_URL = os.environ.get('PEDIDOS_URL', 'http://localhost:8001')
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:8080')

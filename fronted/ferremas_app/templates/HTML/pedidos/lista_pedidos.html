@@ -47,7 +47,7 @@
         <td>{{ pedido.estado }}</td>
         <td>
           {% if pedido.datos_pago %}
-          <pre>{{ pedido.datos_pago|safe }}</pre>
+          <pre>{{ pedido.datos_pago }}</pre>
           {% else %}
           -
           {% endif %}
@@ -94,7 +94,7 @@
         <td>{{ pedido.estado }}</td>
         <td>
           {% if pedido.datos_pago %}
-          <pre>{{ pedido.datos_pago|safe }}</pre>
+          <pre>{{ pedido.datos_pago }}</pre>
           {% else %}
           -
           {% endif %}
@@ -158,20 +158,23 @@
         <td>{{ pedido.estado }}</td>
         <td>
           {% if pedido.datos_pago %}
-          <pre>{{ pedido.datos_pago|safe }}</pre>
+          <pre>{{ pedido.datos_pago }}</pre>
           {% else %}
           -
           {% endif %}
         </td>
         <td>
+          {% if pedido.estado == 'aprobado' %}
           <form method="post" action="{% url 'preparar_pedido' pedido.id %}">
             {% csrf_token %}
             <button class="btn btn-primary btn-sm" type="submit">Preparar</button>
           </form>
+          {% else %}
           <form method="post" action="{% url 'entregar_a_vendedor' pedido.id %}">
             {% csrf_token %}
             <button class="btn btn-warning btn-sm" type="submit">Entregar a vendedor</button>
           </form>
+          {% endif %}
         </td>
       </tr>
       {% empty %}
@@ -215,7 +218,7 @@
         <td>{{ pedido.estado }}</td>
         <td>
           {% if pedido.datos_pago %}
-          <pre>{{ pedido.datos_pago|safe }}</pre>
+          <pre>{{ pedido.datos_pago }}</pre>
           {% else %}
           -
           {% endif %}
@@ -223,11 +226,12 @@
         <td>
           {% if pedido.estado == 'entregado' %}
           <span class="badge bg-success">Completado</span>
-          {% else %}
+          {% elif pedido.estado == 'pendiente_pago' %}
           <form method="post" action="{% url 'confirmar_pago' pedido.id %}">
             {% csrf_token %}
             <button class="btn btn-success btn-sm" type="submit">Confirmar pago</button>
           </form>
+          {% elif pedido.estado == 'despachado' %}
           <form method="post" action="{% url 'registrar_entrega' pedido.id %}">
             {% csrf_token %}
             <button class="btn btn-info btn-sm" type="submit">Registrar entrega</button>

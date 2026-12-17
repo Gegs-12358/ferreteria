@@ -1,5 +1,6 @@
 package com.ferremas.auth.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Data; // <-- Asegúrate de importar esto
 import java.util.*;
@@ -15,6 +16,7 @@ public class Usuario {
     @Column(unique = true, nullable = false)
     private String email;
 
+    @JsonIgnore // El hash nunca sale en las respuestas de la API
     @Column(nullable = false)
     private String password;
 

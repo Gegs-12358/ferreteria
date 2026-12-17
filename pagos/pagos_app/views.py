@@ -1,45 +1,110 @@
-from django.shortcuts import render
+import logging
+import os
+
+import requests
 import stripe
 from django.conf import settings
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
-from .models import TransaccionPago
 from django.http import JsonResponse
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-import os
+from .autenticacion import token_de_servicio
+from .models import TransaccionPago
+
 stripe.api_key = os.environ.get('STRIPE_SECRET_KEY')
+log = logging.getLogger(__name__)
+
+
+def leer_pedido(pedido_id, token):
+    """Pide el pedido con el token de quien llama: pedidos_ms solo lo entrega si es suyo."""
+    resp = requests.get(f'{settings.PEDIDOS_URL}/api/pedidos_cliente/{pedido_id}/',
+                        headers={'Authorization': f'Bearer {token}'}, timeout=5)
+    return resp.json() if resp.status_code == 200 else None
+
 
 class CrearCheckoutStripe(APIView):
+    """Crea el cobro a partir de un pedido guardado. El monto nunca viene del navegador."""
+
     def post(self, request):
-        carrito = request.data.get('carrito', [])
-        email = request.data.get('email')
-        if not carrito or not email:
-            return Response({'error': 'Datos incompletos'}, status=400)
         try:
-            line_items = []
-            for item in carrito:
-                line_items.append({
+            pedido_id = int(request.data.get('pedido_id'))
+        except (TypeError, ValueError):
+            return Response({'error': 'Falta el pedido'}, status=400)
+        try:
+            pedido = leer_pedido(pedido_id, request.auth)
+            if not pedido or pedido['usuario'] != request.user.email:
+                return Response({'error': 'Pedido no encontrado'}, status=404)
+            if pedido['estado'] != 'pago_en_proceso':
+                return Response({'error': 'Este pedido no está esperando un pago con tarjeta'}, status=409)
+
+            total = int(float(pedido['total']))
+            subtotal = sum(p['precio_unitario'] * p['cantidad'] for p in pedido['productos'])
+            extras = {}
+            if subtotal > total:
+                cupon = stripe.Coupon.create(amount_off=subtotal - total, currency='clp', duration='once',
+                                             name='Descuento por cantidad')
+                extras['discounts'] = [{'coupon': cupon.id}]
+            sesion = stripe.checkout.Session.create(
+                payment_method_types=['card'],
+                mode='payment',
+                customer_email=request.user.email,
+                line_items=[{
                     'price_data': {
                         'currency': 'clp',
-                        'product_data': {
-                            'name': item['name'],
-                        },
-                        'unit_amount': int(item['price']),  # SOLO entero, sin * 100 para CLP
+                        'product_data': {'name': p['nombre']},
+                        'unit_amount': p['precio_unitario'],  # El peso chileno no usa centavos: no se multiplica por 100
                     },
-                    'quantity': item['cantidad'],
-                })
-            session = stripe.checkout.Session.create(
-                payment_method_types=['card'],
-                line_items=line_items,
-                mode='payment',
-                customer_email=email,
-                success_url='http://localhost:8000/pago_exitoso',
-                cancel_url='http://localhost:8000/carrito',
-            )
-            return Response({'url': session.url})
-        except Exception as e:
-            return Response({'error': str(e)}, status=500)
+                    'quantity': p['cantidad'],
+                } for p in pedido['productos']],
+                metadata={'pedido_id': str(pedido_id), 'usuario': request.user.email},
+                success_url=f'{settings.FRONTEND_URL}/pago_exitoso/?session_id={{CHECKOUT_SESSION_ID}}',
+                cancel_url=f'{settings.FRONTEND_URL}/carrito/',
+                **extras)
+        except (requests.RequestException, stripe.StripeError):
+            log.exception('No se pudo crear el cobro del pedido %s', pedido_id)
+            return Response({'error': 'No se pudo iniciar el pago. Intenta de nuevo.'}, status=502)
+        TransaccionPago.objects.create(stripe_payment_intent=sesion.id, monto=total, email_cliente=request.user.email)
+        return Response({'url': sesion.url})
+
+
+class ConfirmarPago(APIView):
+    """Le pregunta a Stripe si el pago existe. Solo entonces el pedido queda como pagado."""
+
+    def post(self, request):
+        session_id = request.data.get('session_id')
+        if not isinstance(session_id, str) or not session_id.startswith('cs_'):
+            return Response({'error': 'Falta la sesión de pago'}, status=400)
+        try:
+            sesion = stripe.checkout.Session.retrieve(session_id)
+            datos = sesion.metadata or {}
+            if datos['usuario'] != request.user.email:
+                return Response({'error': 'Pago no encontrado'}, status=404)
+            pedido_id = int(datos['pedido_id'])
+            if sesion.payment_status != 'paid':
+                return Response({'error': 'Stripe todavía no confirma el pago'}, status=402)
+            pedido = leer_pedido(pedido_id, request.auth)
+            if not pedido or sesion.currency != 'clp' or sesion.amount_total != int(float(pedido['total'])):
+                log.error('El pago %s no calza con el pedido %s', session_id, pedido_id)
+                return Response({'error': 'El monto pagado no coincide con el pedido'}, status=409)
+            if pedido['estado'] == 'pago_en_proceso':
+                resp = requests.patch(
+                    f'{settings.PEDIDOS_URL}/api/pedidos_cliente/{pedido_id}/',
+                    json={'estado': 'pagado', 'datos_pago': {'stripe_session': session_id}},
+                    headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=15)
+                # 409: otra confirmación del mismo pago llegó primero
+                if resp.status_code not in (200, 409):
+                    resp.raise_for_status()
+                pedido = leer_pedido(pedido_id, request.auth) or pedido
+        except KeyError:
+            return Response({'error': 'Pago no encontrado'}, status=404)
+        except stripe.InvalidRequestError:
+            return Response({'error': 'Pago no encontrado'}, status=404)
+        except (requests.RequestException, stripe.StripeError):
+            log.exception('No se pudo confirmar el pago %s', session_id)
+            return Response({'error': 'No se pudo confirmar el pago. Recarga la página.'}, status=502)
+        TransaccionPago.objects.filter(stripe_payment_intent=session_id).update(estado='pagado')
+        return Response({'pedido': pedido})
+
 
 def test_url(request):
     return JsonResponse({'ok': True})

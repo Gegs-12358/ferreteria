@@ -34,6 +34,8 @@ Plataforma de e-commerce para una distribuidora de ferretería y construcción, 
 pagado → aprobado (Vendedor) → preparacion (Bodeguero) → entregado_a_vendedor (Bodeguero)
 → despachado (Vendedor) → entregado (Contador)
 
+pago_en_proceso (tarjeta) → pagado (Stripe confirma el pago)
+
 pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mismo flujo)
 ```
 
@@ -55,7 +57,30 @@ pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mi
 - MySQL 8.x o superior
 - Git
 
+## Seguridad
+
+- `auth` firma un token JWT con el correo y el rol. `productos`, `pedidos_ms`, `pagos` y `fronted` verifican esa firma antes de aceptar a un usuario.
+- El catálogo es público. Crear, editar o eliminar productos exige rol ADMIN o BODEGUERO.
+- Cada cliente ve solo sus pedidos. Los cambios de estado respetan el rol y el orden del flujo.
+- El navegador envía solo el id y la cantidad de cada producto. El precio, el descuento y el total se calculan en `pedidos_ms`.
+- Un pedido con tarjeta queda como `pagado` solo después de que `pagos` lo confirma con Stripe y el monto coincide.
+- Ninguna clave está en el código: los servicios no arrancan si falta `JWT_SECRET`.
+
+Pendiente: webhook de Stripe, para confirmar el pago aunque el cliente cierre la ventana antes de volver a la tienda.
+
+## Pruebas
+
+`mvn test` en `auth` y `productos` (usan una base en memoria). `python manage.py test` en `pedidos_ms`, `pagos` y `fronted`. GitHub Actions las corre en cada cambio.
+
 ## Cómo correr el proyecto localmente (Windows / PowerShell)
+
+### 0. Crear la clave compartida
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Usa el mismo resultado como `JWT_SECRET` en los cinco servicios y no lo subas al repositorio.
 
 ### 1. Configurar variables de entorno
 
@@ -65,6 +90,7 @@ $env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-17.0.20.8-hotspot"
 $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
 $env:DB_USER="postgres"
 $env:DB_PASSWORD="tu_password_postgresql"
+$env:JWT_SECRET="la-clave-del-paso-0"
 cd auth
 .\mvnw.cmd spring-boot:run
 ```
@@ -75,6 +101,7 @@ $env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-17.0.20.8-hotspot"
 $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
 $env:DB_USER="root"
 $env:DB_PASSWORD="tu_password_mysql"
+$env:JWT_SECRET="la-clave-del-paso-0"
 cd productos
 .\mvnw.cmd spring-boot:run
 ```
@@ -90,6 +117,7 @@ PAGOS_DB_PASSWORD=tu_password
 PAGOS_DB_HOST=localhost
 PAGOS_DB_PORT=5432
 DJANGO_SECRET_KEY=cualquier-texto-largo
+JWT_SECRET=la-clave-del-paso-0
 ```
 
 **pedidos_ms/pedidos_ms/.env:**
@@ -100,6 +128,13 @@ PEDIDOS_DB_PASSWORD=tu_password
 PEDIDOS_DB_HOST=localhost
 PEDIDOS_DB_PORT=5432
 DJANGO_SECRET_KEY=cualquier-texto-largo
+JWT_SECRET=la-clave-del-paso-0
+```
+
+**fronted/ferremas_project/.env:**
+```
+DJANGO_SECRET_KEY=cualquier-texto-largo
+JWT_SECRET=la-clave-del-paso-0
 ```
 
 ### 3. Instalar dependencias y migrar
@@ -107,17 +142,17 @@ DJANGO_SECRET_KEY=cualquier-texto-largo
 ```powershell
 # pagos
 cd pagos && & ".\venv\Scripts\Activate.ps1"
-pip install django djangorestframework psycopg2-binary django-cors-headers stripe python-dotenv
+pip install -r requirements.txt
 python manage.py migrate && python manage.py runserver
 
 # pedidos_ms
 cd pedidos_ms && & ".\venv\Scripts\Activate.ps1"
-pip install django djangorestframework psycopg2-binary python-dotenv
+pip install -r requirements.txt
 python manage.py migrate && python manage.py runserver 8001
 
 # fronted
 cd fronted && & ".\venv\Scripts\Activate.ps1"
-pip install django requests stripe python-dotenv django-widget-tweaks
+pip install -r requirements.txt
 python manage.py migrate && python manage.py runserver 8080
 ```
 

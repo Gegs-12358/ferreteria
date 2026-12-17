@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 """
 
 import os
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 load_dotenv()
 from pathlib import Path
@@ -130,3 +131,17 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Clave compartida con auth para verificar los tokens. Sin valor por defecto.
+JWT_SECRET = os.environ.get('JWT_SECRET', '')
+if len(JWT_SECRET.encode()) < 32:
+    raise ImproperlyConfigured('Falta JWT_SECRET en el .env (mínimo 32 caracteres, la misma clave que usa auth).')
+
+# Por defecto, todo endpoint exige un token válido
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': ['pedidos.autenticacion.JWTAuthentication'],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'UNAUTHENTICATED_USER': None,
+}
+
+PRODUCTOS_URL = os.environ.get('PRODUCTOS_URL', 'http://localhost:8085')

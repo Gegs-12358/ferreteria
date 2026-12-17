@@ -1,10 +1,10 @@
-# pedidos/urls.py
 from django.urls import path
-from .views import PedidoListCreateView, pedidos_cliente, TodosPedidosView, actualizar_estado_pedido_cliente
+
+from .views import PedidoClienteDetalleView, PedidoListCreateView, PedidosClienteView, TodosPedidosView
 
 urlpatterns = [
     path('pedidos/', PedidoListCreateView.as_view(), name='pedidos_sucursales'),
-    path('api/pedidos_cliente/', pedidos_cliente, name='pedidos_cliente'),
+    path('api/pedidos_cliente/', PedidosClienteView.as_view(), name='pedidos_cliente'),
+    path('api/pedidos_cliente/<int:pedido_id>/', PedidoClienteDetalleView.as_view(), name='pedido_cliente_detalle'),
     path('api/pedidos_todos/', TodosPedidosView.as_view(), name='pedidos_todos'),
-    path('api/pedidos_cliente/<int:pedido_id>/', actualizar_estado_pedido_cliente, name='actualizar_estado_pedido_cliente'),
 ]

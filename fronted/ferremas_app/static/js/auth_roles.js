@@ -24,13 +24,8 @@ if (loginForm) {
             localStorage.setItem("email", data.usuario);
             localStorage.setItem("roles", JSON.stringify(roles));
 
-            // Sincroniza con la sesión de Django
-            await fetch("/sincronizar_sesion/", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ nombre: data.nombre, rol: roles[0], email: data.usuario }) // <--- AGREGA email
-            });
+            // Abre la sesión de Django. El servidor saca el rol del token firmado.
+            await postSeguro("/sincronizar_sesion/", { token: data.token });
 
             window.location.href = "/";
         } else {
@@ -141,7 +136,7 @@ window.addEventListener("DOMContentLoaded", function() {
     if (logoutLink) {
         logoutLink.onclick = function(e) {
             e.preventDefault();
-            fetch('/cerrar_sesion/', { method: 'POST', credentials: 'same-origin' })
+            postSeguro('/cerrar_sesion/')
                 .finally(() => {
                     localStorage.removeItem("token");
                     localStorage.removeItem("nombre");

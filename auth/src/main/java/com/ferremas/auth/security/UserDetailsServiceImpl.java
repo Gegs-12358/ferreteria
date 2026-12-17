@@ -28,9 +28,6 @@ public class UserDetailsServiceImpl implements UserDetailsService {
                 .map(rol -> new SimpleGrantedAuthority("ROLE_" + rol.getNombre()))
                 .collect(Collectors.toSet());
 
-        // Log para depuración
-        System.out.println("Roles para " + email + ": " + authorities);
-
         return new org.springframework.security.core.userdetails.User(
                 usuario.getEmail(),
                 usuario.getPassword(),

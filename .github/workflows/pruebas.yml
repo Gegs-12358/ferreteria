@@ -1,0 +1,56 @@
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  JWT_SECRET: clave-solo-para-pruebas-automatizadas-123456
+
+jobs:
+  spring:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [auth, productos]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - run: mvn -B test
+        working-directory: ${{ matrix.servicio }}
+
+  django:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [pedidos_ms, pagos, fronted]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: prueba
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      PEDIDOS_DB_USER: postgres
+      PEDIDOS_DB_PASSWORD: prueba
+      PAGOS_DB_USER: postgres
+      PAGOS_DB_PASSWORD: prueba
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+        working-directory: ${{ matrix.servicio }}
+      - run: python manage.py test
+        working-directory: ${{ matrix.servicio }}

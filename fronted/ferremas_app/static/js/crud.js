@@ -1,5 +1,14 @@
 const API_URL = "http://localhost:8085/productos";
 
+// El servicio de productos exige el token para crear, editar o eliminar
+function conToken(opciones) {
+  return { ...opciones, headers: { Authorization: "Bearer " + localStorage.getItem("token") } };
+}
+function exigirOk(r) {
+  if (!r.ok) throw new Error(r.status);
+  return r;
+}
+
 // Mapeo de IDs a nombres de categoría
 const categorias = {
   1: "Martillos",
@@ -184,11 +193,8 @@ if (formProducto) {
       url += "/" + id;
       method = "PATCH"; // Usar PATCH para actualizar
     }
-    fetch(url, {
-      method: method,
-      body: formData,
-    })
-      .then((r) => r.json())
+    fetch(url, conToken({ method: method, body: formData }))
+      .then((r) => exigirOk(r).json())
       .then(() => {
         this.reset();
         cargarProductos();
@@ -231,8 +237,8 @@ window.editarProducto = function (id) {
 
 window.eliminarProducto = function (id) {
   if (!confirm("¿Seguro que deseas eliminar este producto?")) return;
-  fetch(API_URL + "/" + id, { method: "DELETE" })
-    .then(() => cargarProductos())
+  fetch(API_URL + "/" + id, conToken({ method: "DELETE" }))
+    .then((r) => { exigirOk(r); cargarProductos(); })
     .catch(() => alert("Error al eliminar producto"));
 };
 

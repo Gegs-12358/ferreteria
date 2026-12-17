@@ -40,10 +40,8 @@ public class AuthController {
         Optional<Usuario> usuarioOpt = usuarioService.login(dto.email, dto.password);
         if (usuarioOpt.isPresent()) {
             Usuario usuario = usuarioOpt.get();
-            String token = jwtUtil.generateToken(usuario.getEmail());
-            String rol = usuario.getRoles() != null && !usuario.getRoles().isEmpty()
-                ? usuario.getRoles().iterator().next().getNombre()
-                : "CLIENTE";
+            String rol = usuario.getRol();
+            String token = jwtUtil.generateToken(usuario.getEmail(), usuario.getNombre(), rol);
             return ResponseEntity.ok(Map.of(
                 "token", token,
                 "usuario", usuario.getEmail(),

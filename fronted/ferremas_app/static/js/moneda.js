@@ -1,3 +1,23 @@
+// Evita que un texto guardado por un usuario se ejecute como HTML
+function escaparHtml(texto) {
+  const div = document.createElement('div');
+  div.textContent = texto ?? '';
+  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// POST a esta misma web, con la protección CSRF de Django
+function postSeguro(url, datos) {
+  return fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content
+    },
+    body: JSON.stringify(datos || {})
+  });
+}
+
 async function obtenerValorDolar() {
   try {
     const res = await fetch('https://mindicador.cl/api/dolar');
