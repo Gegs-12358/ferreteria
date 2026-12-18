@@ -63,12 +63,10 @@ pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mi
 - El catálogo es público. Crear, editar o eliminar productos exige rol ADMIN o BODEGUERO.
 - Cada cliente ve solo sus pedidos. Los cambios de estado respetan el rol y el orden del flujo.
 - El navegador envía solo el id y la cantidad de cada producto. El precio, el descuento y el total se calculan en `pedidos_ms`.
-- Un pedido con tarjeta queda como `pagado` solo después de que `pagos` lo confirma con Stripe y el monto coincide.
+- Un pedido con tarjeta queda como `pagado` solo después de que `pagos` lo confirma con Stripe y el monto coincide. Stripe además avisa por webhook firmado, así el pago se registra aunque el cliente cierre la ventana antes de volver. Si el cobro vence o no se puede iniciar, el pedido se cancela.
 - Ninguna clave está en el código: los servicios no arrancan si falta `JWT_SECRET`.
 
 - El registro valida el correo, exige una contraseña de 8 caracteres o más y no permite correos repetidos.
-
-Pendiente: webhook de Stripe, para confirmar el pago aunque el cliente cierre la ventana antes de volver a la tienda.
 
 ## Pruebas
 
@@ -86,6 +84,19 @@ docker compose up --build
 La tienda queda en http://localhost:8080. Al arrancar se crean los roles y, si definiste `ADMIN_EMAIL` y `ADMIN_PASSWORD`, el primer administrador. Sin `STRIPE_SECRET_KEY` funciona todo menos el pago con tarjeta.
 
 `scripts/prueba_docker.py` recorre una compra completa contra los servicios levantados. GitHub Actions lo corre en cada cambio.
+
+### Pago con tarjeta y webhook de Stripe (opcional)
+
+1. En el panel de Stripe, en modo de prueba, copia la clave secreta (`sk_test_...`) a `STRIPE_SECRET_KEY` en `.env`.
+2. Obtén la firma del webhook y cópiala a `STRIPE_WEBHOOK_SECRET`:
+   ```bash
+   docker compose run --rm stripe listen --print-secret
+   ```
+3. Levanta todo junto con el reenviador de avisos:
+   ```bash
+   docker compose --profile stripe up -d
+   ```
+4. Paga con la tarjeta de prueba `4242 4242 4242 4242`. `docker compose logs stripe` muestra cada aviso con la respuesta de `pagos`.
 
 ## Cómo correr el proyecto sin Docker (Windows / PowerShell)
 

@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 import jwt
 import stripe
 from django.conf import settings
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from .models import TransaccionPago
@@ -95,3 +96,77 @@ class PagosTests(APITestCase):
         self.get.return_value = Mock(status_code=200, json=lambda: pedido(estado='pagado'))
         self.assertEqual(self.confirmar(sesion()), 200)
         self.patch.assert_not_called()
+
+
+def aviso(tipo='checkout.session.completed', **cambios):
+    sesion = {'id': 'cs_test_1', 'payment_status': 'paid', 'currency': 'clp', 'amount_total': 44955,
+              'metadata': {'pedido_id': '7', 'usuario': 'ana@prueba.cl'}, **cambios}
+    return {'type': tipo, 'data': {'object': sesion}}
+
+
+@override_settings(STRIPE_WEBHOOK_SECRET='whsec_prueba')
+class WebhookTests(APITestCase):
+    """Stripe avisa directo a pagos: sirve aunque el cliente cierre la pestaña antes de volver."""
+
+    def setUp(self):
+        for nombre in ('get', 'patch'):
+            p = patch(f'pagos_app.views.requests.{nombre}')
+            setattr(self, nombre, p.start())
+            self.addCleanup(p.stop)
+        self.get.return_value = Mock(status_code=200, json=lambda: pedido())
+        self.patch.return_value = Mock(status_code=200)
+
+    def enviar(self, evento):
+        efecto = {'side_effect': evento} if isinstance(evento, Exception) else {'return_value': evento}
+        with patch('pagos_app.views.stripe.Webhook.construct_event', **efecto):
+            return self.client.post('/pagos/webhook/', b'{}', content_type='application/json',
+                                    HTTP_STRIPE_SIGNATURE='t=1,v1=x')
+
+    def test_sin_firma_valida_no_hace_nada(self):
+        resp = self.enviar(stripe.SignatureVerificationError('mala', 't=1,v1=x'))
+        self.assertEqual(resp.status_code, 400)
+        self.patch.assert_not_called()
+
+    @override_settings(STRIPE_WEBHOOK_SECRET='')
+    def test_sin_secreto_configurado_responde_503(self):
+        self.assertEqual(self.enviar(aviso()).status_code, 503)
+
+    def test_pago_completo_marca_el_pedido_aunque_el_cliente_no_vuelva(self):
+        TransaccionPago.objects.create(stripe_payment_intent='cs_test_1', monto=44955, email_cliente='ana@prueba.cl')
+        self.assertEqual(self.enviar(aviso()).status_code, 200)
+        self.assertEqual(self.patch.call_args.kwargs['json']['estado'], 'pagado')
+        self.assertEqual(TransaccionPago.objects.get().estado, 'pagado')
+        token_usado = self.get.call_args.kwargs['headers']['Authorization'][7:]
+        self.assertEqual(jwt.decode(token_usado, settings.JWT_SECRET, algorithms=['HS256'])['rol'], 'SERVICIO')
+
+    def test_monto_distinto_o_pago_pendiente_no_marca(self):
+        for evento in (aviso(amount_total=1), aviso(currency='usd'), aviso(payment_status='unpaid')):
+            self.assertEqual(self.enviar(evento).status_code, 200)
+        self.patch.assert_not_called()
+
+    def test_pedido_ya_pagado_no_se_repite(self):
+        self.get.return_value = Mock(status_code=200, json=lambda: pedido(estado='pagado'))
+        self.assertEqual(self.enviar(aviso()).status_code, 200)
+        self.patch.assert_not_called()
+
+    def test_sesion_vencida_cancela_el_pedido(self):
+        self.assertEqual(self.enviar(aviso('checkout.session.expired', payment_status='unpaid')).status_code, 200)
+        self.assertEqual(self.patch.call_args.kwargs['json'], {'estado': 'cancelado'})
+
+    def test_si_pedidos_no_responde_stripe_reintenta(self):
+        import requests
+        self.get.side_effect = requests.ConnectionError()
+        self.assertEqual(self.enviar(aviso()).status_code, 500)
+
+    def test_firma_real_de_stripe(self):
+        import hashlib, hmac, json, time
+        cuerpo = json.dumps({'id': 'evt_1', 'object': 'event', **aviso()}).encode()
+        t = int(time.time())
+        firma = hmac.new(b'whsec_prueba', f'{t}.'.encode() + cuerpo, hashlib.sha256).hexdigest()
+        resp = self.client.post('/pagos/webhook/', cuerpo, content_type='application/json',
+                                HTTP_STRIPE_SIGNATURE=f't={t},v1={firma}')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.patch.call_args.kwargs['json']['estado'], 'pagado')
+        resp = self.client.post('/pagos/webhook/', cuerpo + b' ', content_type='application/json',
+                                HTTP_STRIPE_SIGNATURE=f't={t},v1={firma}')
+        self.assertEqual(resp.status_code, 400)  # Un byte cambiado y la firma ya no sirve

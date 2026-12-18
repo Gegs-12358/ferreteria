@@ -153,3 +153,5 @@ REST_FRAMEWORK = {
 
 PEDIDOS_URL = os.environ.get('PEDIDOS_URL', 'http://localhost:8001')
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:8080')
+# Firma de los avisos de Stripe (whsec_...). Sin ella el webhook responde 503.
+STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', '')

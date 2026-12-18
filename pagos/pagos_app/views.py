@@ -8,6 +8,8 @@ from django.http import JsonResponse
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rest_framework.permissions import AllowAny
+
 from .autenticacion import token_de_servicio
 from .models import TransaccionPago
 
@@ -20,6 +22,16 @@ def leer_pedido(pedido_id, token):
     resp = requests.get(f'{settings.PEDIDOS_URL}/api/pedidos_cliente/{pedido_id}/',
                         headers={'Authorization': f'Bearer {token}'}, timeout=5)
     return resp.json() if resp.status_code == 200 else None
+
+
+def marcar_pagado(pedido_id, session_id):
+    """Pasa el pedido a 'pagado'. Si ya lo hizo otra confirmación (409), no se repite."""
+    resp = requests.patch(f'{settings.PEDIDOS_URL}/api/pedidos_cliente/{pedido_id}/',
+                          json={'estado': 'pagado', 'datos_pago': {'stripe_session': session_id}},
+                          headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=15)
+    if resp.status_code not in (200, 409):
+        resp.raise_for_status()
+    TransaccionPago.objects.filter(stripe_payment_intent=session_id).update(estado='pagado')
 
 
 def cancelar_pedido(pedido_id):
@@ -105,13 +117,7 @@ class ConfirmarPago(APIView):
                 log.error('El pago %s no calza con el pedido %s', session_id, pedido_id)
                 return Response({'error': 'El monto pagado no coincide con el pedido'}, status=409)
             if pedido['estado'] == 'pago_en_proceso':
-                resp = requests.patch(
-                    f'{settings.PEDIDOS_URL}/api/pedidos_cliente/{pedido_id}/',
-                    json={'estado': 'pagado', 'datos_pago': {'stripe_session': session_id}},
-                    headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=15)
-                # 409: otra confirmación del mismo pago llegó primero
-                if resp.status_code not in (200, 409):
-                    resp.raise_for_status()
+                marcar_pagado(pedido_id, session_id)
                 pedido = leer_pedido(pedido_id, request.auth) or pedido
         except KeyError:
             return Response({'error': 'Pago no encontrado'}, status=404)
@@ -120,8 +126,52 @@ class ConfirmarPago(APIView):
         except (requests.RequestException, stripe.StripeError):
             log.exception('No se pudo confirmar el pago %s', session_id)
             return Response({'error': 'No se pudo confirmar el pago. Recarga la página.'}, status=502)
-        TransaccionPago.objects.filter(stripe_payment_intent=session_id).update(estado='pagado')
         return Response({'pedido': pedido})
+
+
+class WebhookStripe(APIView):
+    """Stripe avisa aquí cuando un pago se completa o vence, aunque el cliente haya cerrado la pestaña.
+
+    No lleva token: se confía solo en la firma de Stripe (STRIPE_WEBHOOK_SECRET).
+    """
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if not settings.STRIPE_WEBHOOK_SECRET:
+            return Response({'error': 'Webhook no configurado'}, status=503)
+        try:
+            evento = stripe.Webhook.construct_event(request.body, request.headers.get('Stripe-Signature', ''),
+                                                    settings.STRIPE_WEBHOOK_SECRET)
+        except (ValueError, stripe.SignatureVerificationError):
+            return Response({'error': 'Firma inválida'}, status=400)
+
+        if hasattr(evento, 'to_dict'):
+            evento = evento.to_dict()  # Desde stripe 15 los objetos ya no son dict
+        tipo, sesion = evento['type'], evento['data']['object']
+        datos = sesion.get('metadata') or {}
+        try:
+            pedido_id = int(datos['pedido_id'])
+        except (KeyError, TypeError, ValueError):
+            return Response({'ok': True})  # No es un cobro de FERREMAS
+        try:
+            pedido = leer_pedido(pedido_id, token_de_servicio())
+            if not pedido or pedido['estado'] != 'pago_en_proceso':
+                return Response({'ok': True})  # Ya se procesó o no existe: nada que hacer
+            if tipo in ('checkout.session.completed', 'checkout.session.async_payment_succeeded'):
+                if sesion.get('payment_status') != 'paid':
+                    return Response({'ok': True})  # Pago asíncrono todavía pendiente
+                if sesion.get('currency') != 'clp' or sesion.get('amount_total') != int(float(pedido['total'])):
+                    log.error('El pago %s no calza con el pedido %s', sesion.get('id'), pedido_id)
+                    return Response({'ok': True})
+                marcar_pagado(pedido_id, sesion.get('id'))
+            elif tipo in ('checkout.session.expired', 'checkout.session.async_payment_failed'):
+                cancelar_pedido(pedido_id)
+        except requests.RequestException:
+            # 500: Stripe vuelve a intentar más tarde
+            log.exception('No se pudo procesar el aviso %s del pedido %s', tipo, pedido_id)
+            return Response({'error': 'Reintentar'}, status=500)
+        return Response({'ok': True})
 
 
 def test_url(request):
