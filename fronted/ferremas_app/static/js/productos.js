@@ -20,6 +20,12 @@ window.ProductosFerremas = {
 };
 
 
+// Un producto aparece en una página si es de esa categoría (la que se elige en el inventario)
+// o, para productos antiguos sin categoría correcta, si su nombre trae la palabra de la página.
+function enCategoria(p, ids) {
+  return ids.includes(Number(p.categoriaId));
+}
+
 // ==== RENDER DE PRODUCTOS ====
 function renderProducto(p, categoria) {
   const imgSrc = p.imagen
@@ -78,7 +84,7 @@ if (contenedorAcabados) {
 const contenedorAccesorios = document.getElementById('api-accesorios-varios');
 if (contenedorAccesorios) {
   window.ProductosFerremas.cargar(function(productos) {
-    const accesorios = productos.filter(p =>
+    const accesorios = productos.filter(p => enCategoria(p, [16]) ||
       p.nombre &&
       (
         p.nombre.toLowerCase().includes('cinturón') ||
@@ -110,7 +116,7 @@ if (contenedorAccesorios) {
 const contenedorArena = document.getElementById('api-arena');
 if (contenedorArena) {
   window.ProductosFerremas.cargar(function(productos) {
-    const arenas = productos.filter(p =>
+    const arenas = productos.filter(p => enCategoria(p, [8]) ||
       p.nombre && p.nombre.toLowerCase().includes('arena')
     );
     contenedorArena.innerHTML = '';
@@ -132,7 +138,7 @@ if (contenedorArena) {
 const contenedorBarnices = document.getElementById('api-barnices');
 if (contenedorBarnices) {
   window.ProductosFerremas.cargar(function(productos) {
-    const barnices = productos.filter(p =>
+    const barnices = productos.filter(p => enCategoria(p, [11]) ||
       p.nombre && p.nombre.toLowerCase().includes('barniz')
     );
     contenedorBarnices.innerHTML = '';
@@ -154,7 +160,7 @@ if (contenedorBarnices) {
 const contenedorCascos = document.getElementById('api-cascos');
 if (contenedorCascos) {
   window.ProductosFerremas.cargar(function(productos) {
-    const cascos = productos.filter(p =>
+    const cascos = productos.filter(p => enCategoria(p, [13]) ||
       p.nombre && p.nombre.toLowerCase().includes('casco')
     );
     contenedorCascos.innerHTML = '';
@@ -176,7 +182,7 @@ if (contenedorCascos) {
 const contenedorCemento = document.getElementById('api-cemento');
 if (contenedorCemento) {
   window.ProductosFerremas.cargar(function(productos) {
-    const cementos = productos.filter(p =>
+    const cementos = productos.filter(p => enCategoria(p, [7]) ||
       p.nombre && p.nombre.toLowerCase().includes('cemento')
     );
     contenedorCemento.innerHTML = '';
@@ -198,7 +204,7 @@ if (contenedorCemento) {
 const contenedorCeramicos = document.getElementById('api-ceramicos');
 if (contenedorCeramicos) {
   window.ProductosFerremas.cargar(function(productos) {
-    const ceramicos = productos.filter(p =>
+    const ceramicos = productos.filter(p => enCategoria(p, [12]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('cerámico') ||
         p.nombre.toLowerCase().includes('ceramico')
@@ -223,7 +229,7 @@ if (contenedorCeramicos) {
 const contenedorDestornilladores = document.getElementById('api-destornilladores');
 if (contenedorDestornilladores) {
   window.ProductosFerremas.cargar(function(productos) {
-    const destornilladores = productos.filter(p =>
+    const destornilladores = productos.filter(p => enCategoria(p, [2]) ||
       p.nombre && p.nombre.toLowerCase().includes('destornillador')
     );
     contenedorDestornilladores.innerHTML = '';
@@ -245,7 +251,7 @@ if (contenedorDestornilladores) {
 const contenedorEquiposMedicion = document.getElementById('api-equipos-medicion');
 if (contenedorEquiposMedicion) {
   window.ProductosFerremas.cargar(function(productos) {
-    const equipos = productos.filter(p =>
+    const equipos = productos.filter(p => enCategoria(p, [19]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('cinta') ||
         p.nombre.toLowerCase().includes('nivel') ||
@@ -272,7 +278,7 @@ if (contenedorEquiposMedicion) {
 const contenedorEquiposSeguridad = document.getElementById('api-equipos-seguridad');
 if (contenedorEquiposSeguridad) {
   window.ProductosFerremas.cargar(function(productos) {
-    const equipos = productos.filter(p =>
+    const equipos = productos.filter(p => enCategoria(p, [13, 14, 15, 16, 23]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('casco') ||
         p.nombre.toLowerCase().includes('cascos') ||
@@ -301,7 +307,7 @@ if (contenedorEquiposSeguridad) {
 const contenedorFijacionesAdhesivos = document.getElementById('api-fijaciones-adhesivos');
 if (contenedorFijacionesAdhesivos) {
   window.ProductosFerremas.cargar(function(productos) {
-    const filtrados = productos.filter(p =>
+    const filtrados = productos.filter(p => enCategoria(p, [18]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('fijacion') ||
         p.nombre.toLowerCase().includes('fijación') ||
@@ -331,7 +337,7 @@ if (contenedorFijacionesAdhesivos) {
 const contenedorGuantes = document.getElementById('api-guantes');
 if (contenedorGuantes) {
   window.ProductosFerremas.cargar(function(productos) {
-    const guantes = productos.filter(p =>
+    const guantes = productos.filter(p => enCategoria(p, [14]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('guante') ||
         p.nombre.toLowerCase().includes('guantes')
@@ -356,7 +362,7 @@ if (contenedorGuantes) {
 const contenedorHerramientasElectricas = document.getElementById('api-herramientas-electricas');
 if (contenedorHerramientasElectricas) {
   window.ProductosFerremas.cargar(function(productos) {
-    const herramientas = productos.filter(p =>
+    const herramientas = productos.filter(p => enCategoria(p, [4, 5, 6, 21]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('taladro') ||
         p.nombre.toLowerCase().includes('taladros') ||
@@ -385,7 +391,7 @@ if (contenedorHerramientasElectricas) {
 const contenedorHerramientasManuales = document.getElementById('api-herramientas-manuales');
 if (contenedorHerramientasManuales) {
   window.ProductosFerremas.cargar(function(productos) {
-    const herramientas = productos.filter(p =>
+    const herramientas = productos.filter(p => enCategoria(p, [1, 2, 3, 20]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('martillo') ||
         p.nombre.toLowerCase().includes('martillos') ||
@@ -414,7 +420,7 @@ if (contenedorHerramientasManuales) {
 const contenedorMaterialesConstruccion = document.getElementById('api-materiales-construccion');
 if (contenedorMaterialesConstruccion) {
   window.ProductosFerremas.cargar(function(productos) {
-    const materiales = productos.filter(p =>
+    const materiales = productos.filter(p => enCategoria(p, [7, 8, 9, 22]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('cemento') ||
         p.nombre.toLowerCase().includes('arena') ||
@@ -500,7 +506,7 @@ if (contenedorDestacados) {
 const contenedorLadrillos = document.getElementById('api-ladrillos');
 if (contenedorLadrillos) {
   window.ProductosFerremas.cargar(function(productos) {
-    const ladrillos = productos.filter(p =>
+    const ladrillos = productos.filter(p => enCategoria(p, [9]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('ladrillo') ||
         p.nombre.toLowerCase().includes('ladrillos')
@@ -525,7 +531,7 @@ if (contenedorLadrillos) {
 const contenedorLentes = document.getElementById('api-lentes-seguridad');
 if (contenedorLentes) {
   window.ProductosFerremas.cargar(function(productos) {
-    const lentes = productos.filter(p =>
+    const lentes = productos.filter(p => enCategoria(p, [15]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('lente') ||
         p.nombre.toLowerCase().includes('lentes')
@@ -550,7 +556,7 @@ if (contenedorLentes) {
 const contenedorLijadoras = document.getElementById('api-lijadoras');
 if (contenedorLijadoras) {
   window.ProductosFerremas.cargar(function(productos) {
-    const lijadoras = productos.filter(p =>
+    const lijadoras = productos.filter(p => enCategoria(p, [6]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('lijadora') ||
         p.nombre.toLowerCase().includes('lijadoras')
@@ -575,7 +581,7 @@ if (contenedorLijadoras) {
 const contenedorLlaves = document.getElementById('api-llaves');
 if (contenedorLlaves) {
   window.ProductosFerremas.cargar(function(productos) {
-    const llaves = productos.filter(p =>
+    const llaves = productos.filter(p => enCategoria(p, [3]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('llave') ||
         p.nombre.toLowerCase().includes('llaves')
@@ -600,7 +606,7 @@ if (contenedorLlaves) {
 const contenedorMartillos = document.getElementById('api-martillos');
 if (contenedorMartillos) {
   window.ProductosFerremas.cargar(function(productos) {
-    const martillos = productos.filter(p =>
+    const martillos = productos.filter(p => enCategoria(p, [1]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('martillo') ||
         p.nombre.toLowerCase().includes('martillos')
@@ -625,7 +631,7 @@ if (contenedorMartillos) {
 const contenedorPinturas = document.getElementById('api-pinturas');
 if (contenedorPinturas) {
   window.ProductosFerremas.cargar(function(productos) {
-    const pinturas = productos.filter(p =>
+    const pinturas = productos.filter(p => enCategoria(p, [10]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('pintura') ||
         p.nombre.toLowerCase().includes('pinturas')
@@ -650,7 +656,7 @@ if (contenedorPinturas) {
 const contenedorSierras = document.getElementById('api-sierras');
 if (contenedorSierras) {
   window.ProductosFerremas.cargar(function(productos) {
-    const sierras = productos.filter(p =>
+    const sierras = productos.filter(p => enCategoria(p, [5]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('sierra') ||
         p.nombre.toLowerCase().includes('sierras')
@@ -675,7 +681,7 @@ if (contenedorSierras) {
 const contenedorTaladros = document.getElementById('api-taladros');
 if (contenedorTaladros) {
   window.ProductosFerremas.cargar(function(productos) {
-    const taladros = productos.filter(p =>
+    const taladros = productos.filter(p => enCategoria(p, [4]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('taladro') ||
         p.nombre.toLowerCase().includes('taladros')
@@ -700,7 +706,7 @@ if (contenedorTaladros) {
 const contenedorTornillosAnclajes = document.getElementById('api-tornillos-anclajes');
 if (contenedorTornillosAnclajes) {
   window.ProductosFerremas.cargar(function(productos) {
-    const filtrados = productos.filter(p =>
+    const filtrados = productos.filter(p => enCategoria(p, [17]) ||
       p.nombre && (
         p.nombre.toLowerCase().includes('tornillo') ||
         p.nombre.toLowerCase().includes('tornillos') ||

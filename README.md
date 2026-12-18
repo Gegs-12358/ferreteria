@@ -91,7 +91,14 @@ docker compose up --build
 
 La tienda queda en http://localhost:8080. Al arrancar se crean los roles y el administrador inicial: con `ADMIN_NOMBRE="Juan Pérez"` y `ADMIN_RUT=12.345.678-5`, entra como `juan.perez` con su RUT de contraseña y la tienda le exige cambiarla antes de seguir. Sin `STRIPE_SECRET_KEY` funciona todo menos el pago con tarjeta.
 
-`scripts/prueba_docker.py` recorre una compra completa contra los servicios levantados. GitHub Actions lo corre en cada cambio.
+Para ver la tienda con contenido, carga el catálogo de ejemplo (24 productos con foto, de distintas categorías, algunos en oferta y otros destacados en el inicio):
+
+```bash
+set -a; . ./.env; set +a
+python3 scripts/datos_demo.py
+```
+
+`scripts/prueba_docker.py` recorre una compra completa contra los servicios levantados y al terminar borra lo que creó. GitHub Actions lo corre en cada cambio. Con `--limpiar-anteriores` borra los datos de prueba que hayan quedado de corridas antiguas.
 
 ### Pago con Webpay (Transbank)
 
