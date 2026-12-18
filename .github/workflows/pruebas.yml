@@ -54,3 +54,19 @@ jobs:
         working-directory: ${{ matrix.servicio }}
       - run: python manage.py test
         working-directory: ${{ matrix.servicio }}
+
+  docker:
+    # Levanta los cinco servicios con docker compose y recorre una compra completa
+    runs-on: ubuntu-latest
+    needs: [spring, django]
+    env:
+      DJANGO_SECRET_KEY: clave-de-prueba-para-docker
+      DB_PASSWORD: prueba-docker
+      ADMIN_EMAIL: admin@prueba.cl
+      ADMIN_PASSWORD: Admin.Prueba.2026
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait --wait-timeout 300
+      - run: pip install requests && python scripts/prueba_docker.py
+      - if: failure()
+        run: docker compose logs --tail 80

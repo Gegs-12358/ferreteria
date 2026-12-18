@@ -92,6 +92,29 @@ class SeguridadAuthTests {
         }
     }
 
+    private int registrar(Map<String, String> datos) throws Exception {
+        return mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(datos))).andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void elRegistroValidaLosDatos() throws Exception {
+        assertThat(registrar(Map.of("email", "nuevo@prueba.cl", "password", "", "nombre", "N"))).isEqualTo(400);
+        assertThat(registrar(Map.of("email", "nuevo@prueba.cl", "password", "corta", "nombre", "N"))).isEqualTo(400);
+        assertThat(registrar(Map.of("email", "no-es-correo", "password", "Secreta.2026", "nombre", "N"))).isEqualTo(400);
+        assertThat(registrar(Map.of("email", "nuevo@prueba.cl", "password", "Secreta.2026"))).isEqualTo(400);
+        assertThat(registrar(Map.of("email", "CLIENTE@prueba.cl", "password", "Secreta.2026", "nombre", "N"))).isEqualTo(409);
+        assertThat(registrar(Map.of("email", "Nuevo@Prueba.cl ", "password", "Secreta.2026", "nombre", "N"))).isEqualTo(200);
+        token("nuevo@prueba.cl");
+    }
+
+    @Test
+    void losRolesSeCreanAlArrancar() {
+        for (String rol : new String[]{"CLIENTE", "ADMIN", "VENDEDOR", "BODEGUERO", "CONTADOR"}) {
+            assertThat(roles.findByNombre(rol)).isPresent();
+        }
+    }
+
     @Test
     void registrarseComoAdminNoFunciona() throws Exception {
         mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(

@@ -73,17 +73,21 @@ public class ProductoController {
     }
 
     @GetMapping("/{id}")
-    public Producto getById(@PathVariable Long id) {
-        return productoRepository.findById(id).orElse(null);
+    public ResponseEntity<Producto> getById(@PathVariable Long id) {
+        return ResponseEntity.of(productoRepository.findById(id));
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@PathVariable Long id) {
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        if (!productoRepository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
         productoRepository.deleteById(id);
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping(value = "/{id}", consumes = { "multipart/form-data" })
-    public Producto update(
+    public ResponseEntity<Producto> update(
             @PathVariable Long id,
             @RequestParam("nombre") String nombre,
             @RequestParam(value = "descripcion", required = false) String descripcion,
@@ -105,7 +109,7 @@ public class ProductoController {
             @RequestParam(value = "imagen", required = false) MultipartFile imagen) throws IOException {
 
         Producto producto = productoRepository.findById(id).orElse(null);
-        if (producto == null) return null;
+        if (producto == null) return ResponseEntity.notFound().build();
 
         producto.setNombre(nombre);
         producto.setDescripcion(descripcion);
@@ -129,11 +133,11 @@ public class ProductoController {
             producto.setImagen(imagen.getBytes());
         }
 
-        return productoRepository.save(producto);
+        return ResponseEntity.ok(productoRepository.save(producto));
     }
 
     @PatchMapping(value = "/{id}", consumes = { "multipart/form-data" })
-    public Producto partialUpdate(
+    public ResponseEntity<Producto> partialUpdate(
             @PathVariable Long id,
             @RequestParam("nombre") String nombre,
             @RequestParam(value = "descripcion", required = false) String descripcion,
@@ -155,7 +159,7 @@ public class ProductoController {
             @RequestParam(value = "imagen", required = false) MultipartFile imagen) throws IOException {
 
         Producto producto = productoRepository.findById(id).orElse(null);
-        if (producto == null) return null;
+        if (producto == null) return ResponseEntity.notFound().build();
 
         producto.setNombre(nombre);
         producto.setDescripcion(descripcion);
@@ -179,7 +183,7 @@ public class ProductoController {
             producto.setImagen(imagen.getBytes());
         }
 
-        return productoRepository.save(producto);
+        return ResponseEntity.ok(productoRepository.save(producto));
     }
 
     // Solo lo llama pedidos_ms, con un token de rol SERVICIO

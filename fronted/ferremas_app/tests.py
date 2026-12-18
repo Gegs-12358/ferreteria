@@ -76,3 +76,25 @@ class FrontedTests(TestCase):
             self.assertNotContains(resp, '<b>x</b>')
         for ruta in ('/', '/carrito/', '/iniciar_sesion/', '/registrate/', '/martillos/'):
             self.assertEqual(self.client.get(ruta).status_code, 200, ruta)
+
+    @patch('ferremas_app.views.requests.request')
+    def test_pedido_entre_sucursales_valida_el_formulario(self, llamada):
+        self.entrar('BODEGUERO')
+        base = {'sucursal_origen': 'Santiago', 'sucursal_destino': 'Maipú', 'codigo1': 'A1', 'cantidad1': '3'}
+        for malo in ({'cantidad1': ''}, {'cantidad1': '0'}, {'cantidad1': 'x'}, {'codigo2': 'B2'}, {'codigo1': '', 'cantidad1': ''}):
+            resp = self.client.post('/registrar-pedido/', {**base, **malo})
+            self.assertEqual(resp.status_code, 200)
+            self.assertNotContains(resp, 'correctamente')
+        llamada.assert_not_called()
+        llamada.return_value = Mock(status_code=201)
+        # El producto 2 vacío ya no hace caer la página
+        self.assertContains(self.client.post('/registrar-pedido/', {**base, 'codigo2': '', 'cantidad2': ''}), 'correctamente')
+        self.assertEqual(llamada.call_args.kwargs['json']['productos'], [{'codigo': 'A1', 'cantidad': 3}])
+
+    def test_debug_apagado_por_defecto(self):
+        import subprocess, sys
+        salida = subprocess.run([sys.executable, '-c', 'import os,django;os.environ.pop("DJANGO_DEBUG",None);'
+                                 'os.environ["DJANGO_SETTINGS_MODULE"]="ferremas_project.settings";django.setup();'
+                                 'from django.conf import settings;print(settings.DEBUG)'],
+                                capture_output=True, text=True, env={**__import__('os').environ, 'DJANGO_DEBUG': ''})
+        self.assertEqual(salida.stdout.strip(), 'False', salida.stderr)

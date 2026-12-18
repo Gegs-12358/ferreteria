@@ -14,8 +14,10 @@ CATALOGO = {
 
 
 def catalogo_falso(url, **kwargs):
+    # Igual que el servicio productos: 404 si el producto no existe
     dato = CATALOGO.get(url.rsplit('/', 1)[1])
-    return Mock(content=b'x' if dato else b'', json=lambda: dato, raise_for_status=lambda: None)
+    return Mock(status_code=200 if dato else 404, content=b'x' if dato else b'', json=lambda: dato,
+                raise_for_status=lambda: None)
 
 
 def token(rol, email='ana@prueba.cl', clave=None, minutos=5):

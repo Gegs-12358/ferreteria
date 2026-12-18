@@ -8,3 +8,4 @@ target/
 *.class
 .vscode/
 *.log
+staticfiles/

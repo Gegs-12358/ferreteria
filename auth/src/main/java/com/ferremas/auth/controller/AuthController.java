@@ -31,6 +31,10 @@ public class AuthController {
 
     @PostMapping("/registro")
     public ResponseEntity<?> registro(@RequestBody UsuarioDTO dto) {
+        String problema = usuarioService.validar(dto, true, null);
+        if (problema != null) {
+            return ResponseEntity.status(problema.startsWith("Ya existe") ? 409 : 400).body(Map.of("error", problema));
+        }
         Usuario usuario = usuarioService.registrar(dto);
         return ResponseEntity.ok(Map.of("usuario", usuario.getEmail()));
     }
@@ -89,10 +93,14 @@ public class AuthController {
     public ResponseEntity<?> updateUsuario(@PathVariable UUID id, @RequestBody UsuarioDTO dto) {
         Optional<Usuario> usuarioOpt = usuarioRepository.findById(id);
         if (usuarioOpt.isPresent()) {
+            String problema = usuarioService.validar(dto, false, id);
+            if (problema != null) {
+                return ResponseEntity.status(problema.startsWith("Ya existe") ? 409 : 400).body(Map.of("error", problema));
+            }
             Usuario usuario = usuarioOpt.get();
             usuario.setNombre(dto.nombre);
             usuario.setApellido(dto.apellido);
-            usuario.setEmail(dto.email);
+            usuario.setEmail(dto.email.trim().toLowerCase());
             usuario.setTelefono(dto.telefono);
             usuario.setFechaNacimiento(dto.fechaNacimiento);
             usuario.setDireccion(dto.direccion);

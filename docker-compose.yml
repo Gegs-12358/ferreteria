@@ -1,0 +1,121 @@
+# Levanta FERREMAS completo en local: docker compose up --build
+# Antes, copia .env.example a .env y completa las claves.
+# La tienda queda en http://localhost:8080
+
+x-django: &django
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./docker/crear-bases.sql:/docker-entrypoint-initdb.d/crear-bases.sql:ro
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 5s
+      retries: 20
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: productosdb
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent
+      interval: 5s
+      retries: 30
+
+  auth:
+    build:
+      context: ./auth
+      dockerfile: ../docker/spring.Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/ferremas_auth
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    ports: ["127.0.0.1:8084:8084"]  # El navegador inicia sesión directo aquí
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  productos:
+    build:
+      context: ./productos
+      dockerfile: ../docker/spring.Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/productosdb?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      DB_USER: root
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    ports: ["127.0.0.1:8085:8085"]  # El navegador carga el catálogo directo aquí
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  pedidos:
+    <<: *django
+    build:
+      context: ./pedidos_ms
+      dockerfile: ../docker/django.Dockerfile
+      args: {WSGI: pedidos_ms.wsgi}
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Falta DJANGO_SECRET_KEY en .env}
+      DJANGO_ALLOWED_HOSTS: pedidos,localhost
+      JWT_SECRET: ${JWT_SECRET}
+      PEDIDOS_DB_HOST: postgres
+      PEDIDOS_DB_USER: postgres
+      PEDIDOS_DB_PASSWORD: ${DB_PASSWORD}
+      PRODUCTOS_URL: http://productos:8085
+
+  pagos:
+    <<: *django
+    build:
+      context: ./pagos
+      dockerfile: ../docker/django.Dockerfile
+      args: {WSGI: pagos.wsgi}
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_ALLOWED_HOSTS: pagos,localhost
+      JWT_SECRET: ${JWT_SECRET}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      PAGOS_DB_HOST: postgres
+      PAGOS_DB_USER: postgres
+      PAGOS_DB_PASSWORD: ${DB_PASSWORD}
+      PEDIDOS_URL: http://pedidos:8000
+      FRONTEND_URL: http://localhost:8080
+
+  fronted:
+    <<: *django
+    build:
+      context: ./fronted
+      dockerfile: ../docker/django.Dockerfile
+      args: {WSGI: ferremas_project.wsgi}
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      JWT_SECRET: ${JWT_SECRET}
+      SQLITE_PATH: /datos/db.sqlite3
+      AUTH_URL: http://auth:8084
+      PEDIDOS_URL: http://pedidos:8000
+      PAGOS_URL: http://pagos:8000
+    volumes:
+      - fronted:/datos
+    ports: ["127.0.0.1:8080:8000"]
+
+volumes:
+  postgres:
+  mysql:
+  fronted:
