@@ -66,6 +66,8 @@ urlpatterns = [
     path('restablecer/<str:token>/', views.restablecer_clave, name='restablecer_clave'),
     path('auditoria/', views.auditoria, name='auditoria'),
     path('reportes/', views.reportes, name='reportes'),
+    path('newsletter/', views.newsletter, name='newsletter'),
+    path('newsletter/baja/<str:token>/', views.baja_newsletter, name='baja_newsletter'),
     path('inventario/<int:producto_id>/precios/', views.historial_precios, name='historial_precios'),
     path('contacto/', views.contacto, name='contacto'),
     # Puente hacia productos y auth: el navegador nunca llama directo a esos servicios

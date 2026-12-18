@@ -39,6 +39,8 @@ class RegistroAuditoria(models.Model):
         ('PAGO', 'Pago'),
         ('MENSAJE_RESPONDIDO', 'Mensaje de cliente respondido'),
         ('REPORTE_DESCARGADO', 'Reporte de ventas descargado'),
+        ('NEWSLETTER_ENVIADO', 'Newsletter enviado'),
+        ('NEWSLETTER_BAJA', 'Baja del newsletter'),
     ]
     fecha = models.DateTimeField(auto_now_add=True, db_index=True)
     accion = models.CharField(max_length=30, choices=ACCIONES, db_index=True)
@@ -54,3 +56,19 @@ class RegistroAuditoria(models.Model):
 
     def __str__(self):
         return f'{self.fecha:%Y-%m-%d %H:%M} {self.accion} {self.usuario}'
+
+
+class EnvioNewsletter(models.Model):
+    """Cada newsletter que envió el administrador."""
+    asunto = models.CharField(max_length=120)
+    mensaje = models.TextField(max_length=5000)
+    con_ofertas = models.BooleanField(default=False)
+    destinatarios = models.PositiveIntegerField()
+    enviado_por = models.CharField(max_length=254)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-fecha']
+
+    def __str__(self):
+        return f'{self.asunto} ({self.destinatarios} destinatarios)'

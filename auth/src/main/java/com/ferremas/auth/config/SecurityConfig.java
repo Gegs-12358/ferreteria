@@ -26,7 +26,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/login", "/api/auth/registro").permitAll()
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/api/auth/usuarios/**").hasRole("ADMIN")
-                .requestMatchers("/api/auth/recuperar", "/api/auth/restablecer").hasRole("SERVICIO")
+                .requestMatchers("/api/auth/recuperar", "/api/auth/restablecer", "/api/auth/newsletter/baja")
+                    .hasRole("SERVICIO")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

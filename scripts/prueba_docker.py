@@ -113,7 +113,8 @@ clave, corrida = 'Prueba.Docker.2026', int(time.time())
 correo = {rol: f'{rol}.{corrida}@prueba.cl' for rol in ('cliente', 'contador', 'bodeguero', 'vendedor')}
 creados['usuarios'] += [*correo.values(), f'contador2.{corrida}@prueba.cl']
 for rol, email in correo.items():
-    r = requests.post(f'{AUTH}/api/auth/registro', timeout=10, json={'email': email, 'password': clave, 'nombre': rol.title()})
+    r = requests.post(f'{AUTH}/api/auth/registro', timeout=10, json={'email': email, 'password': clave, 'nombre': rol.title(),
+                                                                     'newsletter': rol == 'cliente'})
     assert r.status_code == 200, r.text
 usuarios = requests.get(f'{AUTH}/api/auth/usuarios', headers={'Authorization': f'Bearer {admin}'}, timeout=10).json()
 for u in usuarios:
@@ -192,6 +193,32 @@ r.raise_for_status()
 historial = admin_tienda.get(f'{TIENDA}/inventario/{producto}/precios/').text
 assert 'Precio inicial' in historial and '$12.000' in historial and '+20.0 %' in historial, 'Falta el cambio de precio'
 print('Historial de precios (quién cambió el precio y cuándo): OK')
+
+# Newsletter: solo con el correo en los logs, para no escribirle a suscriptores reales
+if os.environ.get('EMAIL_HOST'):
+    print('Newsletter: se omite porque hay un SMTP real configurado')
+else:
+    def enviar_formulario(sesion_http, ruta, datos):
+        token_csrf = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', sesion_http.get(f'{TIENDA}{ruta}').text)[1]
+        return sesion_http.post(f'{TIENDA}{ruta}', data={**datos, 'csrfmiddlewaretoken': token_csrf},
+                                headers={'Referer': TIENDA})
+    boletin = {'asunto': f'Ofertas {corrida}', 'mensaje': 'Prueba automática del newsletter.', 'accion': 'vista_previa'}
+    previa = enviar_formulario(admin_tienda, '/newsletter/', boletin).text
+    cantidad = re.search(r'name="confirmar" value="(\d+)"', previa)[1]
+    r = enviar_formulario(admin_tienda, '/newsletter/', {**boletin, 'accion': 'enviar', 'confirmar': cantidad})
+    assert f'Newsletter enviado a {cantidad}' in r.text, r.text[:300]
+    bajas = []
+    for _ in range(10):
+        logs = subprocess.run(['docker', 'compose', 'logs', '--since', '5m', 'fronted'], capture_output=True, text=True).stdout
+        bloque = logs[logs.rfind(f"To: {correo['cliente']}"):]
+        bajas = re.findall(r'(/newsletter/baja/[^/\s]+/)', bloque)
+        if bajas:
+            break
+        time.sleep(1)
+    assert bajas, 'El newsletter del cliente no apareció en los logs'
+    r = enviar_formulario(requests.Session(), bajas[0], {})
+    assert 'ya no recibirá más correos' in r.text, r.text[:300]
+    print(f'Newsletter a {cantidad} suscriptores y baja con el enlace del correo: OK')
 
 # Recuperar la contraseña: sin SMTP en el .env, el correo queda en los logs de la tienda
 assert requests.post(f'{AUTH}/api/auth/recuperar', json={'email': correo['cliente']}, timeout=10).status_code == 403

@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% load formato %}
+{% block title %}Newsletter - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<section class="container my-5" style="max-width: 900px">
+  <h2 class="text-center mb-2 display-6 fw-bold text-primary">Newsletter</h2>
+  <p class="text-center text-muted mb-4">
+    Llega a quienes marcaron "quiero recibir ofertas" al registrarse. Cada correo se envía por separado
+    (nadie ve las direcciones de los demás) y lleva un enlace para darse de baja.
+  </p>
+
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+  {% if suscriptores is not None %}
+  <div class="alert alert-info">
+    <strong>{{ suscriptores|length }}</strong> suscriptor{{ suscriptores|length|pluralize:"es" }}.
+    {% if ofertas %}Hay {{ ofertas|length }} producto{{ ofertas|length|pluralize }} en oferta con stock.{% endif %}
+  </div>
+  {% endif %}
+
+  <form method="post" class="card shadow-sm p-4 mb-4">
+    {% csrf_token %}
+    <div class="mb-3">
+      <label for="asunto" class="form-label fw-bold">Asunto</label>
+      <input type="text" id="asunto" name="asunto" maxlength="120" value="{{ datos.asunto }}" class="form-control" required>
+    </div>
+    <div class="mb-3">
+      <label for="mensaje" class="form-label fw-bold">Mensaje</label>
+      <textarea id="mensaje" name="mensaje" rows="7" maxlength="5000" class="form-control" required>{{ datos.mensaje }}</textarea>
+      <div class="form-text">Texto simple. El saludo con el nombre y el enlace de baja se agregan solos.</div>
+    </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="con_ofertas" name="con_ofertas"{% if datos.con_ofertas %} checked{% endif %}>
+      <label class="form-check-label" for="con_ofertas">Agregar la lista de productos en oferta</label>
+    </div>
+
+    {% if vista_previa %}
+    <h5 class="fw-bold">Vista previa</h5>
+    <pre class="border rounded bg-light p-3" style="white-space: pre-wrap">{{ vista_previa }}</pre>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="confirmar" name="confirmar" value="{{ suscriptores|length }}" required>
+      <label class="form-check-label" for="confirmar">
+        Confirmo que quiero enviarlo a <strong>{{ suscriptores|length }}</strong> suscriptor{{ suscriptores|length|pluralize:"es" }}.
+      </label>
+    </div>
+    <div class="d-flex gap-2">
+      <button name="accion" value="vista_previa" class="btn btn-outline-primary" formnovalidate>Actualizar vista previa</button>
+      <button name="accion" value="enviar" class="btn btn-success"><i class="fas fa-paper-plane me-1"></i> Enviar</button>
+    </div>
+    {% else %}
+    <button name="accion" value="vista_previa" class="btn btn-primary">Ver vista previa</button>
+    {% endif %}
+  </form>
+
+  <h5 class="fw-bold">Últimos envíos</h5>
+  <table class="table table-sm align-middle">
+    <thead><tr><th>Fecha</th><th>Asunto</th><th class="text-end">Destinatarios</th><th>Enviado por</th></tr></thead>
+    <tbody>
+      {% for e in envios %}
+      <tr><td class="text-nowrap">{{ e.fecha|date:"d-m-Y H:i" }}</td><td>{{ e.asunto }}</td>
+          <td class="text-end">{{ e.destinatarios|miles }}</td><td>{{ e.enviado_por }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="text-muted">Todavía no se ha enviado ninguno.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

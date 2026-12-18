@@ -7,7 +7,8 @@ import jwt
 import requests
 from django.conf import settings
 from django.contrib import messages
-from django.core.mail import send_mail
+from django.core import signing
+from django.core.mail import EmailMessage, get_connection, send_mail
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
@@ -17,9 +18,18 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .forms import ContactoForm
-from .models import MensajeContacto, RegistroAuditoria
-from .seguridad import (LIMITE_CAMBIO_CLAVE, LIMITE_CONTACTO, LIMITE_LOGIN, LIMITE_RECUPERAR, LIMITE_REGISTRO,
-                        LIMITE_RESTABLECER, auditar, token_de_servicio)
+from .models import EnvioNewsletter, MensajeContacto, RegistroAuditoria
+from .seguridad import (
+    LIMITE_CAMBIO_CLAVE,
+    LIMITE_CONTACTO,
+    LIMITE_LOGIN,
+    LIMITE_RECUPERAR,
+    LIMITE_REGISTRO,
+    LIMITE_RESTABLECER,
+    auditar,
+    token_de_servicio,
+)
+from .templatetags.formato import miles
 
 
 def abrir_sesion(request, token):
@@ -907,3 +917,116 @@ def historial_precios(request, producto_id):
                                    else None)
         contexto['cambios'] = cambios
     return render(request, 'HTML/productos/historial_precios.html', contexto)
+
+
+# NEWSLETTER (administrador)
+SAL_BAJA = 'newsletter-baja'
+
+
+def url_publica(request, ruta):
+    return settings.SITIO_URL + ruta if settings.SITIO_URL else request.build_absolute_uri(ruta)
+
+
+def suscriptores(request):
+    """Clientes y personal que marcaron "quiero recibir ofertas". Devuelve None si auth no respondió."""
+    try:
+        resp = llamar(request, 'GET', f'{settings.AUTH_URL}/api/auth/usuarios')
+        usuarios = resp.json() if resp.status_code == 200 else None
+    except (requests.RequestException, ValueError):
+        return None
+    if not isinstance(usuarios, list):
+        return None
+    lista = []
+    for u in usuarios:
+        if isinstance(u, dict) and u.get('newsletter') is True and u.get('activo') is not False and u.get('email'):
+            lista.append({'cuenta': u['email'], 'destino': u.get('correoPersonal') or u['email'],
+                          'nombre': u.get('nombre') or ''})
+    return lista
+
+
+def productos_en_oferta():
+    try:
+        resp = requests.get(f'{settings.PRODUCTOS_URL}/productos', timeout=10)
+        productos = resp.json() if resp.status_code == 200 else []
+    except (requests.RequestException, ValueError):
+        return []
+    if not isinstance(productos, list):
+        return []
+    return [p for p in productos if isinstance(p, dict) and p.get('oferta') and p.get('precioOferta')
+            and p.get('estado') != 'inactivo' and (p.get('stock') or 0) > 0][:12]
+
+
+def texto_newsletter(nombre, mensaje, ofertas, enlace_tienda, enlace_baja):
+    partes = [f'Hola {nombre}:' if nombre else 'Hola:', '', mensaje.strip(), '']
+    if ofertas:
+        partes.append('Productos en oferta:')
+        partes += [f"- {p.get('nombre')}: ${miles(p.get('precio'))} → ${miles(p.get('precioOferta'))}" for p in ofertas]
+        partes.append('')
+    partes += [f'Visita la tienda: {enlace_tienda}', '', 'Ferretería FERREMAS', '',
+               f'Recibes este correo porque te suscribiste a las ofertas de FERREMAS. Para no recibir más: {enlace_baja}']
+    return '\n'.join(partes)
+
+
+def newsletter(request):
+    """El administrador escribe el mensaje, ve a cuántos llega y lo envía. Cada correo lleva su enlace de baja."""
+    if request.session.get('usuario_rol') != 'ADMIN':
+        return redirect('inicio')
+    lista = suscriptores(request)
+    ofertas_disponibles = productos_en_oferta()
+    datos = {'asunto': request.POST.get('asunto', '').strip()[:120], 'mensaje': request.POST.get('mensaje', '').strip()[:5000],
+             'con_ofertas': request.POST.get('con_ofertas') == 'on'}
+    contexto = {'datos': datos, 'suscriptores': lista, 'ofertas': ofertas_disponibles,
+                'envios': EnvioNewsletter.objects.all()[:10], 'error': None, 'vista_previa': None}
+    if lista is None:
+        contexto['error'] = 'No se pudo obtener la lista de suscriptores. Intenta de nuevo.'
+    if request.method == 'POST' and lista is not None:
+        ofertas = ofertas_disponibles if datos['con_ofertas'] else []
+        if not datos['asunto'] or not datos['mensaje']:
+            contexto['error'] = 'Escribe el asunto y el mensaje.'
+        elif not lista:
+            contexto['error'] = 'Nadie está suscrito al newsletter todavía.'
+        elif request.POST.get('accion') != 'enviar' or request.POST.get('confirmar') != str(len(lista)):
+            contexto['vista_previa'] = texto_newsletter(
+                'Nombre del cliente', datos['mensaje'], ofertas, url_publica(request, '/'), '(enlace para darse de baja)')
+            if request.POST.get('accion') == 'enviar':
+                contexto['error'] = 'Confirma la cantidad de destinatarios antes de enviar.'
+        else:
+            correos = []
+            for s in lista:
+                baja = url_publica(request, reverse('baja_newsletter', args=[signing.dumps(s['cuenta'], salt=SAL_BAJA)]))
+                correo = EmailMessage(datos['asunto'], texto_newsletter(s['nombre'], datos['mensaje'], ofertas,
+                                                                         url_publica(request, '/'), baja),
+                                      to=[s['destino']], headers={'List-Unsubscribe': f'<{baja}>'})
+                correos.append(correo)
+            try:
+                enviados = get_connection().send_messages(correos) or 0
+            except OSError:
+                contexto['error'] = 'No se pudo conectar con el servidor de correo. No se envió nada; intenta de nuevo.'
+            else:
+                EnvioNewsletter.objects.create(asunto=datos['asunto'], mensaje=datos['mensaje'],
+                                               con_ofertas=bool(ofertas), destinatarios=enviados,
+                                               enviado_por=request.session.get('usuario_email', ''))
+                auditar(request, 'NEWSLETTER_ENVIADO', f"{datos['asunto'][:80]} a {enviados} suscriptores")
+                messages.success(request, f'Newsletter enviado a {enviados} suscriptor{"es" if enviados != 1 else ""}.')
+                return redirect('newsletter')
+    return render(request, 'HTML/admin/newsletter.html', contexto)
+
+
+def baja_newsletter(request, token):
+    """Enlace del correo. Se confirma con un botón: así un antivirus que abre los enlaces no da de baja a nadie."""
+    try:
+        cuenta = signing.loads(token, salt=SAL_BAJA)
+    except signing.BadSignature:
+        return render(request, 'HTML/usuarios/baja_newsletter.html', {'invalido': True}, status=400)
+    listo = error = False
+    if request.method == 'POST':
+        try:
+            resp = requests.post(f'{settings.AUTH_URL}/api/auth/newsletter/baja', json={'email': cuenta},
+                                 headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=5)
+            listo = resp.status_code == 200
+        except requests.RequestException:
+            pass
+        error = not listo
+        if listo:
+            auditar(request, 'NEWSLETTER_BAJA', usuario=cuenta)
+    return render(request, 'HTML/usuarios/baja_newsletter.html', {'cuenta': cuenta, 'listo': listo, 'error': error})

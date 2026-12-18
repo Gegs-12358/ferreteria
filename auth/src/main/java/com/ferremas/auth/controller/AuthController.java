@@ -121,6 +121,20 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("mensaje", "Contraseña restablecida", "email", resultado.email()));
     }
 
+    @Operation(summary = "Da de baja del newsletter", description = "Solo SERVICIO (la tienda, desde el enlace del "
+            + "correo). Responde lo mismo exista o no la cuenta.", security = @SecurityRequirement(name = "token"))
+    @PostMapping("/newsletter/baja")
+    public ResponseEntity<?> bajaNewsletter(@RequestBody Map<String, String> datos) {
+        String email = UsuarioService.limpiarCorreo(datos.get("email"));
+        if (email != null) {
+            usuarioRepository.findByEmail(email).ifPresent(usuario -> {
+                usuario.setNewsletter(false);
+                usuarioRepository.save(usuario);
+            });
+        }
+        return ResponseEntity.ok(Map.of("mensaje", "Listo"));
+    }
+
     @Operation(summary = "Correo del token", description = "Con sesión.", security = @SecurityRequirement(name = "token"))
     @GetMapping("/usuario")
     public ResponseEntity<?> usuario(@RequestHeader("Authorization") String authHeader) {

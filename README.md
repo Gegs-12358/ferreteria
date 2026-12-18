@@ -34,6 +34,7 @@ Plataforma de e-commerce para una distribuidora de ferretería y construcción, 
 - **Productos en bodega:** vendedores y bodegueros consultan el stock, con búsqueda y alerta de stock bajo.
 - **Descuento automático de stock** al realizar una compra.
 - **Historial de precios:** cada vez que cambia el precio o la oferta de un producto queda anotado el precio anterior, el nuevo, quién lo cambió y cuándo. El personal lo ve con el botón **Precios** del inventario o haciendo clic en el precio en Bodega.
+- **Newsletter:** el administrador escribe el mensaje, puede sumar la lista de productos en oferta, revisa la vista previa, confirma a cuántos suscriptores va y lo envía. Cada correo va por separado y lleva un enlace para darse de baja (con confirmación, para que un antivirus que abre los enlaces no dé de baja a nadie). Queda registro de cada envío.
 - **Reportes de ventas** para el administrador y el contador: total vendido, ticket promedio, ventas por mes y por medio de pago, productos más vendidos, pedidos por estado y productos con poco stock, filtrados por fechas y descargables en CSV (Excel). Solo cuenta como venta lo que ya se pagó.
 
 ## Flujo de estados de un pedido

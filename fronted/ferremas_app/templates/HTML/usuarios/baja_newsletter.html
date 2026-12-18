@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Newsletter - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<section class="container my-5 text-center" style="max-width: 560px">
+  <h2 class="mb-3 fw-bold text-primary">Newsletter de FERREMAS</h2>
+  {% if invalido %}
+  <div class="alert alert-danger">Este enlace no es válido. Cópialo completo desde el correo.</div>
+  {% elif listo %}
+  <div class="alert alert-success">Listo: <strong>{{ cuenta }}</strong> ya no recibirá más correos de ofertas.</div>
+  <a href="{% url 'inicio' %}">Volver a la tienda</a>
+  {% else %}
+  {% if error %}<div class="alert alert-danger">No se pudo completar la baja. Intenta de nuevo en unos minutos.</div>{% endif %}
+  <p>¿Quieres dejar de recibir las ofertas de FERREMAS en <strong>{{ cuenta }}</strong>?</p>
+  <form method="post">
+    {% csrf_token %}
+    <button class="btn btn-primary">Sí, darme de baja</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

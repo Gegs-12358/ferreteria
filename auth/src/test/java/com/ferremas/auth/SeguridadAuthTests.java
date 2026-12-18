@@ -360,4 +360,22 @@ class SeguridadAuthTests {
         var resp = llamarServicio("/api/auth/recuperar", tokenDeServicio(), Map.of("email", "cliente@prueba.cl"));
         assertThat(json.readTree(resp.getContentAsString()).get("enviar_a").asText()).isEqualTo("cliente@prueba.cl");
     }
+
+    @Test
+    void laTiendaDaDeBajaDelNewsletter() throws Exception {
+        Usuario cliente = usuarios.findByEmail("cliente@prueba.cl").orElseThrow();
+        cliente.setNewsletter(true);
+        usuarios.save(cliente);
+        Map<String, String> datos = Map.of("email", " Cliente@Prueba.cl ");
+        assertThat(llamarServicio("/api/auth/newsletter/baja", token("cliente@prueba.cl"), datos).getStatus()).isEqualTo(403);
+        assertThat(llamarServicio("/api/auth/newsletter/baja", null, datos).getStatus()).isEqualTo(403);
+        assertThat(usuarios.findByEmail("cliente@prueba.cl").orElseThrow().getNewsletter()).isTrue();
+
+        assertThat(llamarServicio("/api/auth/newsletter/baja", tokenDeServicio(), datos).getStatus()).isEqualTo(200);
+        assertThat(usuarios.findByEmail("cliente@prueba.cl").orElseThrow().getNewsletter()).isFalse();
+        // Un correo sin cuenta o vacío responde lo mismo
+        assertThat(llamarServicio("/api/auth/newsletter/baja", tokenDeServicio(), Map.of("email", "nadie@prueba.cl"))
+                .getStatus()).isEqualTo(200);
+        assertThat(llamarServicio("/api/auth/newsletter/baja", tokenDeServicio(), Map.of()).getStatus()).isEqualTo(200);
+    }
 }
