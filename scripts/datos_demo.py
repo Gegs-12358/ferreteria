@@ -1,12 +1,14 @@
 """Carga un catálogo de ejemplo en FERREMAS, con fotos, para ver la tienda con contenido.
 
 Uso, con docker compose levantado y el .env cargado (set -a; . ./.env; set +a):
-    python3 scripts/datos_demo.py
+    python3 scripts/datos_demo.py                 (catálogo)
+    python3 scripts/datos_demo.py --con-usuarios  (catálogo y una cuenta por rol para probar)
 
 Entra como el administrador de ADMIN_EMAIL y ADMIN_PASSWORD y crea los productos con la API de productos.
 Se puede correr varias veces: si un producto con el mismo código ya existe, lo deja como está.
 """
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -75,6 +77,32 @@ CATALOGO = [
 ]
 
 
+# Una cuenta por rol. Las crea el admin, así que la clave es temporal: se cambia en el primer inicio de sesión.
+USUARIOS_DEMO = [('Vero', 'Vendedora', 'vendedor@ferremas.cl', 'VENDEDOR'),
+                 ('Bruno', 'Bodeguero', 'bodeguero@ferremas.cl', 'BODEGUERO'),
+                 ('Carla', 'Contadora', 'contador@ferremas.cl', 'CONTADOR'),
+                 ('Camilo', 'Cliente', 'cliente@ferremas.cl', 'CLIENTE')]
+
+
+def crear_usuarios(cabecera):
+    # Clave temporal al azar en cada corrida: nadie la conoce de antemano y se cambia al entrar
+    clave = f"Demo.{secrets.token_hex(3)}"
+    nuevos = []
+    for nombre, apellido, email, rol in USUARIOS_DEMO:
+        r = requests.post(f'{AUTH}/api/auth/usuarios', headers=cabecera, timeout=10,
+                          json={'nombre': nombre, 'apellido': apellido, 'email': email, 'password': clave, 'rol': rol})
+        if r.status_code == 409:
+            print(f'  ya existe: {email} (su clave no cambia)')
+        elif r.status_code == 201:
+            nuevos.append((rol, email))
+        else:
+            sys.exit(f'No se pudo crear {email}: {r.status_code} {r.text[:200]}')
+    if nuevos:
+        print('\nCuentas para probar (la clave es temporal: se pide cambiarla en el primer inicio de sesión):')
+        for rol, email in nuevos:
+            print(f'  {rol:<10} {email:<24} clave: {clave}')
+
+
 def main():
     try:
         r = requests.post(f'{AUTH}/api/auth/login', timeout=10,
@@ -103,6 +131,8 @@ def main():
         creados += 1
         print(f'  creado: {codigo} {nombre}')
     print(f'Catálogo de ejemplo listo: {creados} productos nuevos, {len(CATALOGO) - creados} ya estaban.')
+    if '--con-usuarios' in sys.argv:
+        crear_usuarios(cabecera)
 
 
 if __name__ == '__main__':

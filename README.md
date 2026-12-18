@@ -95,8 +95,11 @@ Para ver la tienda con contenido, carga el catálogo de ejemplo (24 productos co
 
 ```bash
 set -a; . ./.env; set +a
-python3 scripts/datos_demo.py
+python3 scripts/datos_demo.py                 # solo el catálogo
+python3 scripts/datos_demo.py --con-usuarios  # además, una cuenta por rol para probar
 ```
+
+Con `--con-usuarios` crea `vendedor@ferremas.cl`, `bodeguero@ferremas.cl`, `contador@ferremas.cl` y `cliente@ferremas.cl` con una clave temporal al azar que se muestra en pantalla. Cada uno debe cambiarla en su primer inicio de sesión.
 
 `scripts/prueba_docker.py` recorre una compra completa contra los servicios levantados y al terminar borra lo que creó. GitHub Actions lo corre en cada cambio. Con `--limpiar-anteriores` borra los datos de prueba que hayan quedado de corridas antiguas.
 
