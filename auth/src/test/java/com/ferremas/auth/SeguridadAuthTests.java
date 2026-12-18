@@ -328,4 +328,36 @@ class SeguridadAuthTests {
                 Map.of("token", enlace, "nueva", "Admin.Propia.2026")).getStatus()).isEqualTo(200);
         assertThat(login(usuario, "Admin.Propia.2026", 200).get("cambiar_clave").asBoolean()).isFalse();
     }
+
+    @Test
+    void elEnlaceDelPersonalLlegaASuCorreoPersonal() throws Exception {
+        String usuario = crearAdminConRut();
+        var resp = llamarServicio("/api/auth/recuperar", tokenDeServicio(), Map.of("email", usuario));
+        assertThat(json.readTree(resp.getContentAsString()).get("enviar_a").asText()).isEqualTo("juan.perez@ferremas.cl");
+
+        String admin = token("admin@prueba.cl");
+        String id = usuarios.findByEmail("juan.perez@ferremas.cl").orElseThrow().getId().toString();
+        Map<String, String> datos = Map.of("email", "juan.perez@ferremas.cl", "nombre", "Juan Pérez",
+                "correoPersonal", "no-es-correo");
+        mvc.perform(put("/api/auth/usuarios/" + id).header("Authorization", "Bearer " + admin)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(datos)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/auth/usuarios/" + id).header("Authorization", "Bearer " + admin)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                        Map.of("email", "juan.perez@ferremas.cl", "nombre", "Juan Pérez", "correoPersonal", " Juan@Gmail.com "))))
+                .andExpect(status().isOk());
+
+        for (String identificador : new String[]{usuario, "juan@gmail.com"}) {  // Por usuario o por su correo personal
+            resp = llamarServicio("/api/auth/recuperar", tokenDeServicio(), Map.of("email", identificador));
+            var cuerpo = json.readTree(resp.getContentAsString());
+            assertThat(cuerpo.get("enviar_a").asText()).isEqualTo("juan@gmail.com");
+            assertThat(cuerpo.get("email").asText()).isEqualTo("juan.perez@ferremas.cl");
+        }
+    }
+
+    @Test
+    void sinCorreoPersonalElEnlaceVaAlCorreoDeLaCuenta() throws Exception {
+        var resp = llamarServicio("/api/auth/recuperar", tokenDeServicio(), Map.of("email", "cliente@prueba.cl"));
+        assertThat(json.readTree(resp.getContentAsString()).get("enviar_a").asText()).isEqualTo("cliente@prueba.cl");
+    }
 }

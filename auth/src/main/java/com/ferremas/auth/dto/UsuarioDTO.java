@@ -12,5 +12,6 @@ public class UsuarioDTO {
     public String direccion;
     public String tipoCliente;
     public Boolean newsletter;
+    public String correoPersonal; // Opcional: adónde llega el enlace para recuperar la contraseña
     public String rol; // Opcional, si quieres manejar roles desde el frontend
 }

@@ -23,7 +23,7 @@ import java.util.List;
  * Como pide el caso FERREMAS: con ADMIN_NOMBRE y ADMIN_RUT el usuario sale del nombre
  * ("Juan Pérez" → juan.perez) y la contraseña inicial es el RUT, que debe cambiarse en el primer inicio de sesión.
  * ADMIN_EMAIL y ADMIN_PASSWORD siguen disponibles para pruebas automáticas.
- * Nunca cambia usuarios que ya existen.
+ * Nunca cambia usuarios que ya existen, salvo completar ADMIN_CORREO_PERSONAL si el admin no tenía uno.
  */
 @Component
 public class DatosIniciales implements ApplicationRunner {
@@ -36,19 +36,22 @@ public class DatosIniciales implements ApplicationRunner {
     private final String adminPassword;
     private final String adminNombre;
     private final String adminRut;
+    private final String adminCorreoPersonal;
     private static final Logger log = LoggerFactory.getLogger(DatosIniciales.class);
 
     public DatosIniciales(RolRepository roles, UsuarioRepository usuarios,
                           @Value("${ADMIN_EMAIL:}") String adminEmail,
                           @Value("${ADMIN_PASSWORD:}") String adminPassword,
                           @Value("${ADMIN_NOMBRE:}") String adminNombre,
-                          @Value("${ADMIN_RUT:}") String adminRut) {
+                          @Value("${ADMIN_RUT:}") String adminRut,
+                          @Value("${ADMIN_CORREO_PERSONAL:}") String adminCorreoPersonal) {
         this.roles = roles;
         this.usuarios = usuarios;
         this.adminEmail = adminEmail.trim().toLowerCase();
         this.adminPassword = adminPassword;
         this.adminNombre = adminNombre.trim();
         this.adminRut = adminRut.trim();
+        this.adminCorreoPersonal = adminCorreoPersonal.trim().toLowerCase();
     }
 
     /** "Juan Pérez" → "juan.perez" */
@@ -93,7 +96,14 @@ public class DatosIniciales implements ApplicationRunner {
             throw new IllegalStateException("Falta ADMIN_NOMBRE para crear el usuario del administrador");
         }
         String email = UsuarioService.correoDe(usuario);
-        if (usuarios.findByEmail(email).isPresent()) {
+        String personal = UsuarioService.limpiarCorreo(adminCorreoPersonal);
+        var existente = usuarios.findByEmail(email);
+        if (existente.isPresent()) {
+            // Solo completa el correo personal si falta: así el admin puede recuperar su clave por correo
+            if (personal != null && existente.get().getCorreoPersonal() == null) {
+                existente.get().setCorreoPersonal(personal);
+                usuarios.save(existente.get());
+            }
             return;
         }
         Usuario admin = new Usuario();
@@ -101,6 +111,7 @@ public class DatosIniciales implements ApplicationRunner {
         admin.setNombre(adminNombre);
         admin.setPassword(new BCryptPasswordEncoder().encode(Rut.normalizar(adminRut)));
         admin.setDebeCambiarClave(true);
+        admin.setCorreoPersonal(personal);
         admin.getRoles().add(roles.findByNombre("ADMIN").orElseThrow());
         usuarios.save(admin);
         log.info("Administrador inicial creado: usuario '{}'. Debe cambiar su contraseña al primer inicio de sesión.", usuario);

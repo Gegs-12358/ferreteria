@@ -35,6 +35,9 @@ public class UsuarioService {
         if (dto.nombre == null || dto.nombre.isBlank()) {
             return "Ingresa tu nombre";
         }
+        if (dto.correoPersonal != null && !dto.correoPersonal.isBlank() && !EMAIL.matcher(dto.correoPersonal.trim()).matches()) {
+            return "El correo personal no es válido";
+        }
         boolean traePassword = dto.password != null && !dto.password.isEmpty();
         if ((exigirPassword || traePassword) && (dto.password == null || dto.password.length() < 8)) {
             return "La contraseña debe tener al menos 8 caracteres";
@@ -44,6 +47,31 @@ public class UsuarioService {
             return "Ya existe una cuenta con ese correo";
         }
         return null;
+    }
+
+    /** Correo en minúsculas y sin espacios, o null si viene vacío. */
+    public static String limpiarCorreo(String correo) {
+        return correo == null || correo.isBlank() ? null : correo.trim().toLowerCase();
+    }
+
+    /**
+     * La cuenta para recuperar la contraseña: por su correo o usuario, o por su correo personal
+     * (solo si ese correo personal es de una única cuenta).
+     */
+    public Optional<Usuario> cuentaParaRecuperar(String identificador) {
+        Optional<Usuario> cuenta = usuarioRepository.findByEmail(correoDe(identificador));
+        if (cuenta.isEmpty() && identificador.contains("@")) {
+            List<Usuario> porPersonal = usuarioRepository.findByCorreoPersonal(limpiarCorreo(identificador));
+            if (porPersonal.size() == 1) {
+                cuenta = Optional.of(porPersonal.get(0));
+            }
+        }
+        return cuenta.filter(u -> !Boolean.FALSE.equals(u.getActivo()));
+    }
+
+    /** Adónde se envía el enlace: el correo personal si lo tiene, si no el de la cuenta. */
+    public static String destinoRecuperacion(Usuario usuario) {
+        return usuario.getCorreoPersonal() != null ? usuario.getCorreoPersonal() : usuario.getEmail();
     }
 
     public Usuario registrar(UsuarioDTO dto) {
@@ -57,6 +85,7 @@ public class UsuarioService {
         usuario.setDireccion(dto.direccion);
         usuario.setTipoCliente(dto.tipoCliente);
         usuario.setNewsletter(dto.newsletter);
+        usuario.setCorreoPersonal(limpiarCorreo(dto.correoPersonal));
 
         Rol rol = rolRepository.findByNombre("CLIENTE").orElseGet(() -> {
             Rol nuevoRol = new Rol();

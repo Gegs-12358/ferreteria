@@ -592,6 +592,16 @@ class RecuperarClaveTests(TestCase):
         self.pedir()
         self.assertIn(f'https://ferremas.ejemplo.cl/restablecer/{self.TOKEN}/', mail.outbox[0].body)
 
+    def test_el_personal_recibe_el_enlace_en_su_correo_personal(self, auth):
+        from django.core import mail
+
+        from .models import RegistroAuditoria
+        auth.return_value = Mock(status_code=200, json=lambda: {
+            'token': self.TOKEN, 'email': 'juan.perez@ferremas.cl', 'enviar_a': 'juan@gmail.com'})
+        self.pedir('juan.perez')
+        self.assertEqual(mail.outbox[0].to, ['juan@gmail.com'])
+        self.assertEqual(RegistroAuditoria.objects.get().usuario, 'juan.perez@ferremas.cl')
+
     def test_un_correo_sin_cuenta_recibe_la_misma_respuesta(self, auth):
         from django.core import mail
         auth.return_value = Mock(status_code=404, json=lambda: {'error': 'No hay una cuenta con ese correo'})

@@ -47,6 +47,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NOMBRE: ${ADMIN_NOMBRE:-}
       ADMIN_RUT: ${ADMIN_RUT:-}
+      ADMIN_CORREO_PERSONAL: ${ADMIN_CORREO_PERSONAL:-}
     ports: ["127.0.0.1:8084:8084"]  # Solo para pruebas en este equipo: el navegador pasa por la tienda (8080)
     depends_on:
       postgres:

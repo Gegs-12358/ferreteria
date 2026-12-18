@@ -84,8 +84,8 @@ public class AuthController {
         if (identificador == null || identificador.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Ingresa tu correo"));
         }
-        Optional<Usuario> usuarioOpt = usuarioRepository.findByEmail(UsuarioService.correoDe(identificador));
-        if (usuarioOpt.isEmpty() || Boolean.FALSE.equals(usuarioOpt.get().getActivo())) {
+        Optional<Usuario> usuarioOpt = usuarioService.cuentaParaRecuperar(identificador);
+        if (usuarioOpt.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("error", "No hay una cuenta con ese correo"));
         }
         Usuario usuario = usuarioOpt.get();
@@ -93,6 +93,7 @@ public class AuthController {
         return ResponseEntity.ok(Map.of(
             "token", token,
             "email", usuario.getEmail(),
+            "enviar_a", UsuarioService.destinoRecuperacion(usuario),
             "nombre", usuario.getNombre() == null ? "" : usuario.getNombre(),
             "minutos", UsuarioService.MINUTOS_RECUPERACION
         ));
@@ -174,6 +175,7 @@ public class AuthController {
             usuario.setDireccion(dto.direccion);
             usuario.setTipoCliente(dto.tipoCliente);
             usuario.setNewsletter(dto.newsletter);
+            usuario.setCorreoPersonal(UsuarioService.limpiarCorreo(dto.correoPersonal));
 
             // Solo actualiza la contraseña si se envió una no vacía. La que pone el admin es temporal.
             if (dto.password != null && !dto.password.trim().isEmpty()) {

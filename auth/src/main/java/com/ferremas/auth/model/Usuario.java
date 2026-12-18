@@ -35,6 +35,10 @@ public class Usuario {
     // El administrador inicial entra con su RUT y debe cambiar la contraseña antes de usar el sistema
     private Boolean debeCambiarClave = false;
 
+    // Correo real donde llega el enlace para recuperar la contraseña. Sirve al personal, cuyo usuario
+    // (juan.perez@ferremas.cl) no es una casilla de verdad. Si está vacío, el enlace va al correo de la cuenta.
+    private String correoPersonal;
+
     // Recuperación de contraseña: solo se guarda el hash del enlace, que sirve una vez y vence
     @JsonIgnore
     private String resetHash;

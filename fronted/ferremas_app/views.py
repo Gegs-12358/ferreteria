@@ -548,7 +548,7 @@ def recuperar_clave(request):
                         f"{datos.get('minutos', 30)} minutos:\n\n{enlace}\n\n"
                         'El enlace sirve una sola vez. Si no fuiste tú, ignora este correo: tu contraseña sigue igual.\n\n'
                         'Ferretería FERREMAS',
-                        None, [datos['email']])
+                        None, [datos.get('enviar_a') or datos['email']])
                     auditar(request, 'CLAVE_RECUPERACION', 'Enlace enviado', usuario=datos['email'])
                 elif resp.status_code == 404:
                     auditar(request, 'CLAVE_RECUPERACION', 'Correo sin cuenta', usuario=correo)

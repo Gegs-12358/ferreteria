@@ -63,6 +63,7 @@ document.getElementById("form-usuario").addEventListener("submit", function (e) 
         nombre: document.getElementById("usuario-nombre").value,
         apellido: document.getElementById("usuario-apellido").value,
         email: document.getElementById("usuario-email").value,
+        correoPersonal: document.getElementById("usuario-correo-personal").value,
         password: document.getElementById("usuario-password").value,
         telefono: document.getElementById("usuario-telefono").value,
         fechaNacimiento: document.getElementById("usuario-fecha-nacimiento").value,
@@ -98,6 +99,7 @@ window.editarUsuario = function (id) {
             document.getElementById("usuario-nombre").value = usuario.nombre || "";
             document.getElementById("usuario-apellido").value = usuario.apellido || "";
             document.getElementById("usuario-email").value = usuario.email || "";
+            document.getElementById("usuario-correo-personal").value = usuario.correoPersonal || "";
             document.getElementById("usuario-password").value = "";
             document.getElementById("usuario-telefono").value = usuario.telefono || "";
             document.getElementById("usuario-fecha-nacimiento").value = usuario.fechaNacimiento ? usuario.fechaNacimiento.substring(0, 10) : "";
