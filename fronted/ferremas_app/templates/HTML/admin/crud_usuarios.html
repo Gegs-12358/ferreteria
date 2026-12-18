@@ -22,7 +22,7 @@
         </div>
         <div class="form-group-row">
           <label for="usuario-apellido" class="form-label">Apellido</label>
-          <input type="text" class="form-control ms-2" name="apellido" id="usuario-apellido" required />
+          <input type="text" class="form-control ms-2" name="apellido" id="usuario-apellido" />
         </div>
         <div class="form-group-row">
           <label for="usuario-email" class="form-label">Email</label>
@@ -52,8 +52,8 @@
         </div>
         <div class="form-group-row">
           <label class="form-label">Tipo Cliente</label>
-          <select class="form-control ms-2" name="tipoCliente" id="usuario-tipo-cliente" required>
-            <option value="">Selecciona tipo</option>
+          <select class="form-control ms-2" name="tipoCliente" id="usuario-tipo-cliente">
+            <option value="">No aplica (personal)</option>
             <option value="particular">Particular</option>
             <option value="profesional">Profesional</option>
           </select>
@@ -122,5 +122,5 @@
   </div>
 </section>
 
-<script src="{% static 'js/crud_usuarios.js' %}"></script>
+<script src="{% static 'js/crud_usuarios.js' %}?v=2"></script>
 {% endblock %}
