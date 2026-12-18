@@ -112,13 +112,20 @@ services:
       args: {WSGI: ferremas_project.wsgi}
     environment:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
-      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
       JWT_SECRET: ${JWT_SECRET}
       SQLITE_PATH: /datos/db.sqlite3
       AUTH_URL: http://auth:8084
       PEDIDOS_URL: http://pedidos:8000
       PAGOS_URL: http://pagos:8000
       PRODUCTOS_URL: http://productos:8085
+      # HTTPS al publicar (vacío = desarrollo). Ver DESPLIEGUE.md
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+      SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-False}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-False}
+      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-False}
+      SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-0}
+      USAR_PROXY_HTTPS: ${USAR_PROXY_HTTPS:-False}
     volumes:
       - fronted:/datos
     ports: ["127.0.0.1:8080:8000"]

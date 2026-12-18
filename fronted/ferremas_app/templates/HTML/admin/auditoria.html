@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% block title %}Auditoría - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<section class="container my-5">
+  <h2 class="text-center mb-2 display-6 fw-bold text-primary">Auditoría</h2>
+  <p class="text-center text-muted mb-4">Quién hizo qué y desde dónde. Nunca se guardan contraseñas ni tokens.</p>
+
+  <form method="get" class="row g-2 mb-4 justify-content-center">
+    <div class="col-md-4">
+      <select name="accion" class="form-select">
+        <option value="">Todas las acciones</option>
+        {% for valor, nombre in acciones %}
+        <option value="{{ valor }}"{% if valor == accion %} selected{% endif %}>{{ nombre }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <input type="search" name="q" value="{{ buscar }}" class="form-control" placeholder="Usuario, detalle o IP">
+    </div>
+    <div class="col-auto"><button class="btn btn-primary">Filtrar</button></div>
+  </form>
+
+  {% if pagina.object_list %}
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered table-hover align-middle">
+      <thead class="table-primary">
+        <tr><th>Fecha</th><th>Acción</th><th>Usuario</th><th>Rol</th><th>Detalle</th><th>IP</th></tr>
+      </thead>
+      <tbody>
+        {% for r in pagina %}
+        <tr{% if r.accion == 'LOGIN_FALLIDO' or r.accion == 'LOGIN_BLOQUEADO' %} class="table-warning"{% endif %}>
+          <td class="text-nowrap">{{ r.fecha|date:"d-m-Y H:i:s" }}</td>
+          <td>{{ r.get_accion_display }}</td>
+          <td>{{ r.usuario|default:"—" }}</td>
+          <td>{{ r.rol|default:"—" }}</td>
+          <td>{{ r.detalle }}</td>
+          <td class="text-nowrap">{{ r.ip|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagina.paginator.num_pages > 1 %}
+  <nav class="d-flex justify-content-center gap-2">
+    {% if pagina.has_previous %}<a class="btn btn-outline-primary btn-sm" href="?pagina={{ pagina.previous_page_number }}&accion={{ accion|urlencode }}&q={{ buscar|urlencode }}">Anterior</a>{% endif %}
+    <span class="align-self-center small">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+    {% if pagina.has_next %}<a class="btn btn-outline-primary btn-sm" href="?pagina={{ pagina.next_page_number }}&accion={{ accion|urlencode }}&q={{ buscar|urlencode }}">Siguiente</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="text-center text-muted">No hay registros{% if accion or buscar %} con esos filtros{% endif %}.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 import jwt
 from django.conf import settings
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 
 
 def token(rol='CLIENTE', clave=None, **datos):
@@ -409,3 +409,145 @@ class PuenteTests(TestCase):
         iniciar(self.client, 'ADMIN')
         self.assertEqual(self.client.get('/api/usuarios/').status_code, 401)
         self.assertNotIn('jwt', self.client.session)  # Hay que volver a entrar
+
+
+class SeguridadTests(TestCase):
+    """Límite de intentos, auditoría, cabeceras y páginas de error."""
+
+    def intentar(self, correo='ana@prueba.cl', estado=401, ip='10.0.0.1', **extra):
+        with patch('ferremas_app.views.requests.post') as auth:
+            auth.return_value = Mock(status_code=estado, json=lambda: {'token': token('CLIENTE')})
+            resp = self.client.post('/iniciar_sesion/', {'email': correo, 'password': 'mala'}, REMOTE_ADDR=ip, **extra)
+            return resp, auth
+
+    def test_cinco_fallos_bloquean_el_login_quince_minutos(self):
+        from .models import RegistroAuditoria
+        for _ in range(5):
+            self.assertEqual(self.intentar()[0].status_code, 200)
+        resp, auth = self.intentar(estado=200)  # Ni con la clave correcta
+        self.assertEqual(resp.status_code, 429)
+        self.assertContains(resp, 'Espera 15 minutos', status_code=429)
+        auth.assert_not_called()  # Ni siquiera se le pregunta a auth
+        self.assertEqual(RegistroAuditoria.objects.filter(accion='LOGIN_FALLIDO').count(), 5)
+        self.assertTrue(RegistroAuditoria.objects.filter(accion='LOGIN_BLOQUEADO', usuario='ana@prueba.cl').exists())
+
+    def test_el_bloqueo_es_por_ip_y_por_cuenta(self):
+        for i in range(5):
+            self.intentar(correo=f'otro{i}@prueba.cl', ip='10.0.0.2')  # Muchas cuentas desde una IP
+        self.assertEqual(self.intentar(correo='nueva@prueba.cl', ip='10.0.0.2')[0].status_code, 429)
+        for i in range(5):
+            self.intentar(correo='victima@prueba.cl', ip=f'10.0.1.{i}')  # Una cuenta desde muchas IP
+        self.assertEqual(self.intentar(correo='VICTIMA@prueba.cl ', ip='10.0.2.9')[0].status_code, 429)
+        self.assertEqual(self.intentar(correo='libre@prueba.cl', ip='10.0.3.1')[0].status_code, 200)  # Otros siguen
+
+    def test_entrar_bien_no_cuenta_como_intento(self):
+        for _ in range(8):
+            resp, _ = self.intentar(estado=200)
+            self.assertRedirects(resp, '/', fetch_redirect_response=False)
+            self.client.post('/cerrar_sesion/')
+
+    @override_settings(IP_DESDE_PROXY=True)
+    def test_detras_de_un_proxy_se_usa_la_ip_real(self):
+        from .models import RegistroAuditoria
+        self.intentar(ip='172.17.0.1', HTTP_X_FORWARDED_FOR='1.2.3.4, 200.1.1.1')
+        self.assertEqual(RegistroAuditoria.objects.get().ip, '200.1.1.1')  # La que agregó nuestro proxy
+
+    def test_sin_proxy_no_se_cree_en_x_forwarded_for(self):
+        from .models import RegistroAuditoria
+        self.intentar(ip='10.9.9.9', HTTP_X_FORWARDED_FOR='1.2.3.4')
+        self.assertEqual(RegistroAuditoria.objects.get().ip, '10.9.9.9')
+
+    @patch('ferremas_app.views.requests.request')
+    def test_cambiar_clave_tambien_tiene_limite(self, llamada):
+        iniciar(self.client, firmado=token('ADMIN', cambiar_clave=True))
+        llamada.return_value = Mock(status_code=400, json=lambda: {'error': 'La contraseña actual no es correcta'})
+        for _ in range(5):
+            self.client.post('/cambiar-clave/', {'actual': 'x', 'nueva': 'Nueva.Clave.2026', 'confirmar': 'Nueva.Clave.2026'})
+        self.assertContains(self.client.post('/cambiar-clave/', {'actual': 'x', 'nueva': 'Nueva.Clave.2026',
+                                                                 'confirmar': 'Nueva.Clave.2026'}), 'Demasiados intentos')
+        self.assertEqual(llamada.call_count, 5)
+
+    def test_contacto_limita_el_spam(self):
+        from .models import MensajeContacto
+        datos = {'nombre': 'Ana', 'email': 'ana@prueba.cl', 'asunto': 'x', 'mensaje': 'hola'}
+        for _ in range(7):
+            self.client.post('/contacto/', datos)
+        self.assertEqual(MensajeContacto.objects.count(), 5)
+
+    @patch('ferremas_app.views.requests.request')
+    def test_la_auditoria_registra_cambios_sin_contrasenas(self, llamada):
+        from .models import RegistroAuditoria
+        iniciar(self.client, 'ADMIN')
+        uid = '6f1c2b8e-1111-4c3a-9d2e-123456789abc'
+        llamada.return_value = Mock(status_code=201, content=b'{}', headers={'Content-Type': 'application/json'})
+        self.client.post('/api/usuarios/', json.dumps({'email': 'vero@ferremas.cl', 'password': 'Secreta.Temporal.1',
+                                                       'rol': 'VENDEDOR'}), content_type='application/json')
+        llamada.return_value = Mock(status_code=200, content=b'{}', headers={'Content-Type': 'application/json'})
+        self.client.put(f'/api/usuarios/{uid}/', json.dumps({'email': 'vero@ferremas.cl', 'rol': 'BODEGUERO',
+                                                             'password': 'Otra.Secreta.2'}), content_type='application/json')
+        self.client.delete('/api/productos/3/')
+        llamada.return_value = Mock(status_code=403, content=b'{}', headers={'Content-Type': 'application/json'})
+        self.client.delete(f'/api/usuarios/{uid}/')  # Rechazado por auth: no se registra
+        acciones = list(RegistroAuditoria.objects.order_by('fecha', 'id').values_list('accion', 'detalle'))
+        self.assertEqual([a for a, _ in acciones], ['LOGIN_OK', 'USUARIO_CREADO', 'USUARIO_EDITADO', 'PRODUCTO_ELIMINADO'])
+        self.assertIn('vero@ferremas.cl como VENDEDOR', acciones[1][1])
+        self.assertIn('contraseña temporal nueva', acciones[2][1])
+        todo = json.dumps(acciones)
+        self.assertNotIn('Secreta', todo)
+
+    def test_solo_el_admin_ve_la_auditoria(self):
+        from .models import RegistroAuditoria
+        RegistroAuditoria.objects.create(accion='LOGIN_FALLIDO', usuario='<b>malo</b>@x.cl', detalle='x', ip='1.1.1.1')
+        for rol in (None, 'CLIENTE', 'VENDEDOR', 'BODEGUERO', 'CONTADOR'):
+            if rol:
+                iniciar(self.client, rol)
+            self.assertRedirects(self.client.get('/auditoria/'), '/', fetch_redirect_response=False)
+        iniciar(self.client, 'ADMIN')
+        pagina = self.client.get('/auditoria/')
+        self.assertContains(pagina, 'Inicio de sesión fallido')
+        self.assertNotContains(pagina, '<b>malo</b>')
+        self.assertContains(self.client.get('/auditoria/?accion=LOGIN_FALLIDO&q=1.1.1'), '1.1.1.1')
+        self.assertNotContains(self.client.get('/auditoria/?accion=LOGOUT'), '1.1.1.1')
+        self.assertEqual(self.client.get('/auditoria/?accion=INVENTADA&pagina=999').status_code, 200)
+
+    def test_cabeceras_y_cookies_seguras(self):
+        resp = self.client.get('/')
+        self.assertEqual(resp['X-Frame-Options'], 'DENY')
+        self.assertEqual(resp['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(resp['Referrer-Policy'], 'same-origin')
+        ahora = datetime.now(timezone.utc)
+        dia = jwt.encode({'sub': 'ana@prueba.cl', 'rol': 'CLIENTE', 'iat': ahora, 'exp': ahora + timedelta(hours=24)},
+                         settings.JWT_SECRET, algorithm='HS256')
+        iniciar(self.client, firmado=dia)  # Token de 24 h, como los de auth
+        cookie = self.client.cookies['sessionid']
+        self.assertTrue(cookie['httponly'])
+        self.assertEqual(cookie['samesite'], 'Lax')
+        self.assertEqual(int(cookie['max-age']), 8 * 3600)  # La sesión no dura más de 8 horas
+        iniciar(self.client)  # Token de 1 hora: la sesión vence con él
+        self.assertEqual(int(self.client.cookies['sessionid']['max-age']), 3600)
+
+    def test_paginas_de_error_propias(self):
+        resp = self.client.get('/no-existe/')
+        self.assertContains(resp, 'No encontramos esa página', status_code=404)
+        self.assertContains(resp, 'Volver a la tienda', status_code=404)
+        csrf = Client(enforce_csrf_checks=True).post('/contacto/', {'nombre': 'x'})
+        self.assertContains(csrf, 'La página expiró', status_code=403)
+        from django.template.loader import render_to_string
+        for codigo in ('400', '403', '500'):
+            self.assertIn(codigo, render_to_string(f'{codigo}.html'))  # Sin request: también sirven ante un error 500
+
+    def test_https_se_enciende_desde_el_entorno(self):
+        import os
+        import subprocess
+        import sys
+        codigo = ('import os,django;os.environ["DJANGO_SETTINGS_MODULE"]="ferremas_project.settings";django.setup();'
+                  'from django.conf import settings as s;'
+                  'print(s.SECURE_SSL_REDIRECT, s.SESSION_COOKIE_SECURE, s.CSRF_COOKIE_SECURE, s.SECURE_HSTS_SECONDS,'
+                  ' getattr(s, "SECURE_PROXY_SSL_HEADER", None), s.CSRF_TRUSTED_ORIGINS)')
+        entorno = {**os.environ, 'SECURE_SSL_REDIRECT': 'True', 'SESSION_COOKIE_SECURE': 'True', 'CSRF_COOKIE_SECURE': 'True',
+                   'SECURE_HSTS_SECONDS': '31536000', 'USAR_PROXY_HTTPS': 'True',
+                   'CSRF_TRUSTED_ORIGINS': 'https://ferremas.ejemplo.cl'}
+        salida = subprocess.run([sys.executable, '-c', codigo], capture_output=True, text=True, env=entorno)
+        self.assertEqual(salida.stdout.strip(),
+                         "True True True 31536000 ('HTTP_X_FORWARDED_PROTO', 'https') ['https://ferremas.ejemplo.cl']",
+                         salida.stderr)

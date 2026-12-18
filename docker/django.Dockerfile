@@ -12,5 +12,6 @@ RUN useradd --system --create-home ferremas && mkdir -p /datos && chown ferremas
 USER ferremas
 ARG WSGI
 ENV WSGI=${WSGI}
-CMD python manage.py migrate --noinput && \
+# createcachetable: tabla para el límite de intentos (en los servicios sin caché en base de datos no hace nada)
+CMD python manage.py migrate --noinput && python manage.py createcachetable && \
     exec gunicorn "$WSGI" --bind 0.0.0.0:8000 --workers 2

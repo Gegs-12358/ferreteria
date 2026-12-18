@@ -1,0 +1,29 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Error{% endblock %} - Ferretería Ferremas</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; min-height: 100vh;
+           display: flex; align-items: center; justify-content: center; background: #f4f2fb; color: #1f1d2b; }
+    .caja { max-width: 520px; margin: 1rem; padding: 2.5rem 2rem; background: #fff; border-radius: 14px; text-align: center;
+            box-shadow: 0 8px 30px rgba(60, 0, 160, .08); }
+    .codigo { font-size: 4rem; font-weight: 800; color: #4a0fd8; line-height: 1; margin: .5rem 0; }
+    h1 { font-size: 1.4rem; margin: .5rem 0 1rem; }
+    p { color: #555; line-height: 1.5; }
+    a.boton { display: inline-block; margin-top: 1rem; padding: .65rem 1.4rem; background: #4a0fd8; color: #fff;
+              text-decoration: none; border-radius: 8px; font-weight: 600; }
+    img { width: 140px; }
+  </style>
+</head>
+<body>
+  <main class="caja">
+    <img src="{% static 'imagenes/logo_ferreteria.jpg' %}" alt="FERREMAS">
+    <div class="codigo">{% block codigo %}{% endblock %}</div>
+    <h1>{% block mensaje %}{% endblock %}</h1>
+    <p>{% block detalle %}{% endblock %}</p>
+    <a class="boton" href="/">Volver a la tienda</a>
+  </main>
+</body>
+</html>

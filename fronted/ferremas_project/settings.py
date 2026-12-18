@@ -33,6 +33,41 @@ DEBUG = os.environ.get('DJANGO_DEBUG', 'False') == 'True'
 ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 
+def _bool(nombre, defecto=False):
+    return os.environ.get(nombre, str(defecto)).strip().lower() in ('1', 'true', 'si', 'sí', 'yes')
+
+
+# HTTPS: todo apagado en desarrollo y se enciende desde el .env al publicar (ver DESPLIEGUE.md)
+# Con dominio propio Django exige declarar el origen para aceptar formularios: https://ferremas.ejemplo.cl
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()]
+SECURE_SSL_REDIRECT = _bool('SECURE_SSL_REDIRECT')
+SESSION_COOKIE_SECURE = _bool('SESSION_COOKIE_SECURE')
+CSRF_COOKIE_SECURE = _bool('CSRF_COOKIE_SECURE')
+SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '0'))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = _bool('SECURE_HSTS_INCLUDE_SUBDOMAINS')
+# Detrás de un proxy (Nginx, Caddy) que termina el HTTPS: para saber que la conexión es segura y tomar
+# la IP real desde X-Forwarded-For (si no, todos llegarían con la IP del proxy y el límite de intentos
+# sería uno solo para todos)
+IP_DESDE_PROXY = _bool('USAR_PROXY_HTTPS')
+if IP_DESDE_PROXY:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Siempre activos
+X_FRAME_OPTIONS = 'DENY'                  # Nadie puede meter la tienda en un iframe
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+SESSION_COOKIE_HTTPONLY = True            # El JavaScript no puede leer la cookie de sesión
+SESSION_COOKIE_SAMESITE = 'Lax'
+# La sesión dura menos que el token de auth (24 h): al vencer, hay que volver a entrar
+SESSION_COOKIE_AGE = int(os.environ.get('SESION_HORAS', '8')) * 3600
+
+# Caché en la base de datos: el límite de intentos se comparte entre los procesos de Gunicorn
+CACHES = {'default': {'BACKEND': 'django.core.cache.backends.db.DatabaseCache', 'LOCATION': 'ferremas_cache'}}
+# django-ratelimit avisa que esta caché no incrementa de forma atómica: con varios intentos en el mismo instante
+# puede colarse alguno sobre el límite. Se acepta para no sumar Redis al proyecto (igual que Punto Participa).
+SILENCED_SYSTEM_CHECKS = ['django_ratelimit.E003', 'django_ratelimit.W001']
+
+
 # Application definition
 
 INSTALLED_APPS = [
@@ -42,8 +77,9 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'ferremas_app', 
+    'ferremas_app',
     'widget_tweaks',
+    'django_ratelimit',
 ]
 
 MIDDLEWARE = [

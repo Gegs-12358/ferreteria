@@ -5,13 +5,16 @@ import jwt
 import requests
 from django.conf import settings
 from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .forms import ContactoForm
-from .models import MensajeContacto
+from .models import MensajeContacto, RegistroAuditoria
+from .seguridad import LIMITE_CAMBIO_CLAVE, LIMITE_CONTACTO, LIMITE_LOGIN, LIMITE_REGISTRO, auditar
 
 
 def abrir_sesion(request, token):
@@ -27,7 +30,9 @@ def abrir_sesion(request, token):
     request.session['usuario_nombre'] = datos.get('nombre') or datos['sub']
     request.session['usuario_rol'] = datos['rol']
     request.session['cambiar_clave'] = datos.get('cambiar_clave') is True
-    request.session.set_expiry(max(0, datos['exp'] - datos.get('iat', datos['exp'])) or None)
+    # La sesión dura lo que dure el token, pero nunca más que SESSION_COOKIE_AGE (8 horas por defecto)
+    vida_token = datos['exp'] - datos.get('iat', datos['exp'])
+    request.session.set_expiry(min(vida_token, settings.SESSION_COOKIE_AGE) if vida_token > 0 else None)
     return True
 
 
@@ -234,13 +239,21 @@ def base(request):
 def iniciar_sesion(request):
     mensaje = None
     if request.method == 'POST':
+        correo = (request.POST.get('email') or '').strip()
+        if LIMITE_LOGIN.superado(request, correo):
+            auditar(request, 'LOGIN_BLOQUEADO', 'Demasiados intentos fallidos', usuario=correo)
+            return render(request, 'HTML/usuarios/iniciar_sesion.html', {
+                'mensaje': 'Demasiados intentos fallidos. Espera 15 minutos antes de volver a intentarlo.'}, status=429)
         try:
             response = requests.post(f'{settings.AUTH_URL}/api/auth/login', json={
-                "email": request.POST.get('email'),
+                "email": correo,
                 "password": request.POST.get('password'),
             }, timeout=5)
             if response.status_code == 200 and abrir_sesion(request, response.json().get('token')):
+                auditar(request, 'LOGIN_OK')
                 return redirect('inicio')
+            LIMITE_LOGIN.contar_fallo(request, correo)
+            auditar(request, 'LOGIN_FALLIDO', usuario=correo)
             mensaje = 'Credenciales inválidas.'
         except requests.RequestException:
             mensaje = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
@@ -249,6 +262,8 @@ def iniciar_sesion(request):
 
 @require_POST
 def cerrar_sesion(request):
+    if request.session.get('usuario_email'):
+        auditar(request, 'LOGOUT')
     request.session.flush()
     return JsonResponse({"ok": True})
 
@@ -256,7 +271,11 @@ def cerrar_sesion(request):
 def registrate(request):
     mensaje = None
     exito = False
+    if request.method == 'POST' and LIMITE_REGISTRO.superado(request):
+        return render(request, 'HTML/usuarios/registrate.html', {
+            'mensaje': 'Demasiados registros desde esta conexión. Intenta más tarde.', 'exito': False}, status=429)
     if request.method == 'POST':
+        LIMITE_REGISTRO.contar_fallo(request)  # Cuenta cada intento de registro
         data = {
             "nombre": request.POST.get('nombre'),
             "apellido": request.POST.get('apellido'),
@@ -277,6 +296,7 @@ def registrate(request):
             if response.status_code == 200:
                 mensaje = "¡Registro exitoso! Ahora puedes iniciar sesión."
                 exito = True
+                auditar(request, 'CLIENTE_REGISTRADO', usuario=data['email'] or '')
             else:
                 mensaje = error_de(response, 'Error en el registro.')
         except requests.RequestException:
@@ -358,6 +378,7 @@ def cambiar_estado(request, pedido_id, estado, exito):
                       json={"estado": estado}, timeout=30)
         if resp.status_code == 200:
             messages.success(request, exito)
+            auditar(request, 'PEDIDO_ESTADO', f'Pedido {pedido_id} → {estado}')
         else:
             messages.error(request, error_de(resp, 'No se pudo actualizar el pedido.'))
     except requests.RequestException:
@@ -405,8 +426,12 @@ ROLES_BODEGA = ('VENDEDOR', 'BODEGUERO', 'ADMIN')
 def contacto(request):
     """El cliente deja una consulta; la ven los vendedores en 'Mensajes de clientes'."""
     if request.method == 'POST':
+        if LIMITE_CONTACTO.superado(request):
+            messages.error(request, 'Ya recibimos varios mensajes desde tu conexión. Intenta más tarde.')
+            return redirect('contacto')
         form = ContactoForm(request.POST)
         if form.is_valid():
+            LIMITE_CONTACTO.contar_fallo(request)  # Cuenta cada mensaje enviado
             form.save()
             messages.success(request, 'Recibimos tu mensaje. Un vendedor te responderá a tu correo.')
             return redirect('contacto')
@@ -426,8 +451,9 @@ def mensajes_contacto(request):
 def marcar_respondido(request, mensaje_id):
     if request.session.get('usuario_rol') not in ROLES_VENTA:
         return redirect('inicio')
-    MensajeContacto.objects.filter(id=mensaje_id).update(
-        respondido=True, respondido_por=request.session.get('usuario_email', ''))
+    if MensajeContacto.objects.filter(id=mensaje_id, respondido=False).update(
+            respondido=True, respondido_por=request.session.get('usuario_email', '')):
+        auditar(request, 'MENSAJE_RESPONDIDO', f'Mensaje {mensaje_id}')
     messages.success(request, 'Mensaje marcado como respondido.')
     return redirect('mensajes_contacto')
 
@@ -460,7 +486,9 @@ def cambiar_clave(request):
     if 'jwt' not in request.session:
         return redirect('iniciar_sesion')
     error = None
-    if request.method == 'POST':
+    if request.method == 'POST' and LIMITE_CAMBIO_CLAVE.superado(request):
+        error = 'Demasiados intentos. Espera 15 minutos antes de volver a intentarlo.'
+    elif request.method == 'POST':
         actual, nueva = request.POST.get('actual', ''), request.POST.get('nueva', '')
         if nueva != request.POST.get('confirmar', ''):
             error = 'Las contraseñas nuevas no coinciden.'
@@ -469,8 +497,10 @@ def cambiar_clave(request):
                 resp = llamar(request, 'POST', f'{settings.AUTH_URL}/api/auth/cambiar-clave',
                               json={'actual': actual, 'nueva': nueva})
                 if resp.status_code == 200 and abrir_sesion(request, resp.json().get('token')):
+                    auditar(request, 'CLAVE_CAMBIADA')
                     messages.success(request, 'Contraseña actualizada. Ya puedes usar el sistema.')
                     return redirect('inicio')
+                LIMITE_CAMBIO_CLAVE.contar_fallo(request)
                 error = error_de(resp, 'No se pudo cambiar la contraseña.')
             except (requests.RequestException, ValueError):
                 error = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
@@ -515,11 +545,15 @@ def webpay_retorno(request):
         if token and not request.GET.get('TBK_TOKEN'):
             resp = llamar(request, 'POST', f'{settings.PAGOS_URL}/pagos/webpay/confirmar/', json={'token': token}, timeout=30)
             if resp.status_code == 200:
-                return mostrar_boleta(request, resp.json()['pedido'])
+                pedido = resp.json()['pedido']
+                auditar(request, 'PAGO', f"Webpay aprobado, pedido {pedido.get('id', '')}")
+                return mostrar_boleta(request, pedido)
+            auditar(request, 'PAGO', f'Webpay no aprobado ({resp.status_code})')
             return render(request, 'HTML/pedidos/pago_error.html',
                           {'mensaje': error_de(resp, 'No pudimos confirmar el pago.')}, status=402)
         if orden:
             llamar(request, 'POST', f'{settings.PAGOS_URL}/pagos/webpay/anular/', json={'orden': orden}, timeout=30)
+            auditar(request, 'PAGO', f'Webpay cancelado o vencido, orden {orden[:30]}')
             return render(request, 'HTML/pedidos/pago_error.html', {
                 'mensaje': 'El pago no se completó (lo cancelaste o se acabó el tiempo). El pedido quedó anulado; '
                            'puedes volver a intentarlo desde el carrito.'})
@@ -563,6 +597,21 @@ def reenviar(request, url):
                         content_type=resp.headers.get('Content-Type', 'application/json'))
 
 
+def datos_json(request):
+    try:
+        datos = json.loads(request.body or b'{}')
+        return datos if isinstance(datos, dict) else {}
+    except ValueError:
+        return {}
+
+
+def con_auditoria(request, respuesta, accion, detalle):
+    """Solo se registra lo que el servicio aceptó."""
+    if 200 <= respuesta.status_code < 300:
+        auditar(request, accion, detalle)
+    return respuesta
+
+
 def exigir_rol(request, roles):
     """None si puede seguir; si no, la respuesta de error en JSON."""
     rol = request.session.get('usuario_rol')
@@ -579,7 +628,10 @@ def api_productos(request):
         return JsonResponse({'error': 'Método no permitido'}, status=405)
     if request.method == 'POST' and (error := exigir_rol(request, ROLES_INVENTARIO)):
         return error
-    return reenviar(request, f'{settings.PRODUCTOS_URL}/productos')
+    respuesta = reenviar(request, f'{settings.PRODUCTOS_URL}/productos')
+    if request.method == 'POST':
+        return con_auditoria(request, respuesta, 'PRODUCTO_CREADO', request.POST.get('nombre', '')[:100])
+    return respuesta
 
 
 def api_productos_buscar(request):
@@ -594,7 +646,12 @@ def api_producto(request, producto_id):
         return JsonResponse({'error': 'Método no permitido'}, status=405)
     if request.method != 'GET' and (error := exigir_rol(request, ROLES_INVENTARIO)):
         return error
-    return reenviar(request, f'{settings.PRODUCTOS_URL}/productos/{producto_id}')
+    respuesta = reenviar(request, f'{settings.PRODUCTOS_URL}/productos/{producto_id}')
+    if request.method == 'DELETE':
+        return con_auditoria(request, respuesta, 'PRODUCTO_ELIMINADO', f'Producto {producto_id}')
+    if request.method != 'GET':
+        return con_auditoria(request, respuesta, 'PRODUCTO_EDITADO', f'Producto {producto_id}')
+    return respuesta
 
 
 def api_usuarios(request):
@@ -602,7 +659,12 @@ def api_usuarios(request):
         return JsonResponse({'error': 'Método no permitido'}, status=405)
     if error := exigir_rol(request, ('ADMIN',)):
         return error
-    return reenviar(request, f'{settings.AUTH_URL}/api/auth/usuarios')
+    respuesta = reenviar(request, f'{settings.AUTH_URL}/api/auth/usuarios')
+    if request.method == 'POST':
+        datos = datos_json(request)
+        return con_auditoria(request, respuesta, 'USUARIO_CREADO',
+                             f"{str(datos.get('email', ''))[:120]} como {str(datos.get('rol') or 'CLIENTE')[:20]}")
+    return respuesta
 
 
 def api_usuario(request, usuario_id):
@@ -610,4 +672,29 @@ def api_usuario(request, usuario_id):
         return JsonResponse({'error': 'Método no permitido'}, status=405)
     if error := exigir_rol(request, ('ADMIN',)):
         return error
-    return reenviar(request, f'{settings.AUTH_URL}/api/auth/usuarios/{usuario_id}')
+    respuesta = reenviar(request, f'{settings.AUTH_URL}/api/auth/usuarios/{usuario_id}')
+    if request.method == 'DELETE':
+        return con_auditoria(request, respuesta, 'USUARIO_ELIMINADO', f'Usuario {usuario_id}')
+    if request.method == 'PUT':
+        datos = datos_json(request)
+        detalle = f"{str(datos.get('email', ''))[:120]}, rol {str(datos.get('rol') or '-')[:20]}"
+        if datos.get('password'):
+            detalle += ', con contraseña temporal nueva'  # Se anota el hecho, nunca la contraseña
+        return con_auditoria(request, respuesta, 'USUARIO_EDITADO', detalle)
+    return respuesta
+
+
+def auditoria(request):
+    """Registro de auditoría, solo para el administrador."""
+    if request.session.get('usuario_rol') != 'ADMIN':
+        return redirect('inicio')
+    registros = RegistroAuditoria.objects.all()
+    accion = request.GET.get('accion', '')
+    if accion in dict(RegistroAuditoria.ACCIONES):
+        registros = registros.filter(accion=accion)
+    buscar = request.GET.get('q', '').strip()[:100]
+    if buscar:
+        registros = registros.filter(Q(usuario__icontains=buscar) | Q(detalle__icontains=buscar) | Q(ip__icontains=buscar))
+    pagina = Paginator(registros, 50).get_page(request.GET.get('pagina'))
+    return render(request, 'HTML/admin/auditoria.html', {
+        'pagina': pagina, 'acciones': RegistroAuditoria.ACCIONES, 'accion': accion, 'buscar': buscar})

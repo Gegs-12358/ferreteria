@@ -73,8 +73,12 @@ pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mi
 - Un pedido con tarjeta queda como `pagado` solo después de que `pagos` lo confirma con Stripe y el monto coincide. Stripe además avisa por webhook firmado, así el pago se registra aunque el cliente cierre la ventana antes de volver. Si el cobro vence o no se puede iniciar, el pedido se cancela.
 - El navegador solo habla con la tienda (`fronted`). El token JWT queda en la sesión del servidor y nunca llega al navegador; la tienda lo agrega al reenviar cada solicitud a `auth` o `productos` (`/api/productos/`, `/api/usuarios/`).
 - Ninguna clave está en el código: los servicios no arrancan si falta `JWT_SECRET`.
-
 - El registro valida el correo, exige una contraseña de 8 caracteres o más y no permite correos repetidos.
+- **Límite de intentos.** Tras 5 contraseñas malas en 15 minutos, el login se bloquea por cuenta y por IP (sirve contra quien prueba muchas claves en una cuenta y contra quien prueba una clave en muchas cuentas). Cambiar la contraseña tiene el mismo límite; registrarse, 10 por hora; el formulario de contacto, 5 por hora.
+- **Auditoría.** Cada inicio de sesión (bueno, fallido o bloqueado), cierre, registro, cambio de clave, alta/edición/baja de usuarios y productos, cambio de estado de pedido, pago Webpay y mensaje respondido queda con fecha, usuario, rol e IP. El administrador lo revisa en **Auditoría**, con filtros. Las contraseñas nunca se guardan ahí.
+- **Sesión.** Cookie `HttpOnly` y `SameSite=Lax`, de 8 horas como máximo (`SESION_HORAS`). Las páginas no se pueden meter en un iframe ajeno (`X-Frame-Options: DENY`).
+- **HTTPS.** Se enciende desde el `.env` sin tocar código (`SECURE_SSL_REDIRECT`, cookies seguras, HSTS, `USAR_PROXY_HTTPS` detrás de Nginx o Caddy). Ver el bloque comentado en `.env.example`.
+- **Páginas de error propias** (400, 403, 404, 500 y formulario vencido), sin mostrar detalles internos.
 
 ## Pruebas
 
