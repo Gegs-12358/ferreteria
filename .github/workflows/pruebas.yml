@@ -64,6 +64,8 @@ jobs:
       DB_PASSWORD: prueba-docker
       ADMIN_EMAIL: admin@prueba.cl
       ADMIN_PASSWORD: Admin.Prueba.2026
+      ADMIN_NOMBRE: Juan Pérez
+      ADMIN_RUT: 12.345.678-5
     steps:
       - uses: actions/checkout@v6
       - run: docker compose up -d --build --wait --wait-timeout 300

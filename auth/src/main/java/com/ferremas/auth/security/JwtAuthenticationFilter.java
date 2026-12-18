@@ -35,6 +35,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             jwt = authHeader.substring(7);
             if (jwtUtil.validateToken(jwt)) {
+                if (jwtUtil.debeCambiarClave(jwt) && !request.getRequestURI().equals("/api/auth/cambiar-clave")) {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"error\":\"Debes cambiar tu contraseña antes de continuar\"}");
+                    return;
+                }
                 email = jwtUtil.extractEmail(jwt);
             }
         }

@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Cambiar contraseña - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<section class="container my-5" style="max-width: 520px">
+  <h2 class="text-center mb-3 fw-bold text-primary">Cambiar contraseña</h2>
+  {% if obligatorio %}
+  <div class="alert alert-warning">
+    Estás usando tu contraseña inicial (tu RUT). Por seguridad, debes cambiarla antes de continuar.
+  </div>
+  {% endif %}
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+  <form method="post" class="card shadow-sm p-4" novalidate>
+    {% csrf_token %}
+    <div class="mb-3">
+      <label for="actual" class="form-label fw-bold">Contraseña actual</label>
+      <input type="password" class="form-control" id="actual" name="actual" autocomplete="current-password" required>
+    </div>
+    <div class="mb-3">
+      <label for="nueva" class="form-label fw-bold">Contraseña nueva</label>
+      <input type="password" class="form-control" id="nueva" name="nueva" minlength="8" autocomplete="new-password" required>
+      <div class="form-text">Al menos 8 caracteres. No puede ser tu RUT.</div>
+    </div>
+    <div class="mb-3">
+      <label for="confirmar" class="form-label fw-bold">Repite la contraseña nueva</label>
+      <input type="password" class="form-control" id="confirmar" name="confirmar" minlength="8" autocomplete="new-password" required>
+    </div>
+    <button type="submit" class="btn btn-primary w-100">Guardar contraseña</button>
+  </form>
+</section>
+{% endblock %}

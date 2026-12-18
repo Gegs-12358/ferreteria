@@ -26,10 +26,15 @@ public class JwtUtil {
     }
 
     public String generateToken(String email, String nombre, String rol) {
+        return generateToken(email, nombre, rol, false);
+    }
+
+    public String generateToken(String email, String nombre, String rol, boolean cambiarClave) {
         return Jwts.builder()
                 .setSubject(email)
                 .claim("nombre", nombre)
                 .claim("rol", rol) // Los demás servicios deciden permisos con este dato firmado
+                .claim("cambiar_clave", cambiarClave)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + 86400000)) // 1 día
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)
@@ -43,6 +48,13 @@ public class JwtUtil {
                 .parseClaimsJws(token)
                 .getBody()
                 .getSubject();
+    }
+
+    /** true si el token es de alguien que todavía usa su contraseña inicial. */
+    public boolean debeCambiarClave(String token) {
+        Object valor = Jwts.parserBuilder().setSigningKey(getSigningKey()).build()
+                .parseClaimsJws(token).getBody().get("cambiar_clave");
+        return Boolean.TRUE.equals(valor);
     }
 
     public boolean validateToken(String token) {

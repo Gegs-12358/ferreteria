@@ -32,6 +32,13 @@ public class Usuario {
     private String tipoCliente;
     private Boolean newsletter;
 
+    // El administrador inicial entra con su RUT y debe cambiar la contraseña antes de usar el sistema
+    private Boolean debeCambiarClave = false;
+
+    public boolean debeCambiarClave() {
+        return Boolean.TRUE.equals(debeCambiarClave);
+    }
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
         name = "usuario_roles",

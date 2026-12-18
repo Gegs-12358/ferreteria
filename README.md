@@ -17,6 +17,7 @@ Plataforma de e-commerce para una distribuidora de ferretería y construcción, 
 ## Funcionalidades principales
 
 - **Autenticación segura** con tokens JWT y sistema de roles (ADMIN, VENDEDOR, BODEGUERO, CONTADOR, CLIENTE).
+- **Administrador inicial con su RUT:** el usuario sale de su nombre, la contraseña inicial es el RUT (validado con su dígito verificador) y debe cambiarla antes de usar el sistema.
 - **CRUD completo de productos** (crear, leer, actualizar, eliminar y búsqueda), con carga de imágenes.
 - **Flujo completo de pedidos** con estados diferenciados por rol:
   - CLIENTE: compra y ve sus pedidos.
@@ -85,7 +86,7 @@ cp .env.example .env    # y completa las claves
 docker compose up --build
 ```
 
-La tienda queda en http://localhost:8080. Al arrancar se crean los roles y, si definiste `ADMIN_EMAIL` y `ADMIN_PASSWORD`, el primer administrador. Sin `STRIPE_SECRET_KEY` funciona todo menos el pago con tarjeta.
+La tienda queda en http://localhost:8080. Al arrancar se crean los roles y el administrador inicial: con `ADMIN_NOMBRE="Juan Pérez"` y `ADMIN_RUT=12.345.678-5`, entra como `juan.perez` con su RUT de contraseña y la tienda le exige cambiarla antes de seguir. Sin `STRIPE_SECRET_KEY` funciona todo menos el pago con tarjeta.
 
 `scripts/prueba_docker.py` recorre una compra completa contra los servicios levantados. GitHub Actions lo corre en cada cambio.
 
@@ -193,7 +194,7 @@ python manage.py migrate && python manage.py runserver 8080
 
 ### 4. Roles y primer administrador
 
-`auth` crea los roles al arrancar. Con `ADMIN_EMAIL` y `ADMIN_PASSWORD` crea también el primer administrador.
+`auth` crea los roles al arrancar. Con `ADMIN_NOMBRE` y `ADMIN_RUT` crea el administrador inicial (usuario `nombre.apellido`, contraseña = RUT, con cambio obligatorio en el primer inicio de sesión). `ADMIN_EMAIL` y `ADMIN_PASSWORD` crean un administrador con correo, pensado para pruebas automáticas.
 
 ## Stack técnico
 

@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 
 import requests
 
@@ -92,4 +93,16 @@ r = cliente.post(f'{TIENDA}/contacto/', data={'nombre': 'Cliente', 'email': corr
                                              'asunto': f'Consulta {corrida}', 'mensaje': '¿Tienen más martillos?'})
 assert 'Recibimos tu mensaje' in r.text, 'No se pudo enviar el formulario de contacto'
 assert f'Consulta {corrida}' in vendedor.get(f'{TIENDA}/mensajes/').text, 'El vendedor no ve el mensaje'
+if os.environ.get('ADMIN_RUT'):
+    # Administrador del caso: usuario sale del nombre y la clave inicial es el RUT
+    nombre = unicodedata.normalize('NFD', os.environ['ADMIN_NOMBRE']).encode('ascii', 'ignore').decode().lower()
+    usuario_admin = re.sub(r'[^a-z0-9]+', '.', nombre).strip('.')
+    r = requests.post(f'{AUTH}/api/auth/login', json={'email': usuario_admin, 'password': os.environ['ADMIN_RUT']}, timeout=10)
+    if r.status_code == 200:
+        assert r.json()['cambiar_clave'] is True, 'El admin con RUT debería tener que cambiar su clave'
+        bloqueado = requests.get(f'{AUTH}/api/auth/usuarios', headers={'Authorization': f"Bearer {r.json()['token']}"}, timeout=10)
+        assert bloqueado.status_code == 403, 'Con la clave inicial no debería poder administrar'
+        print(f'Admin {usuario_admin} entra con su RUT y debe cambiar la clave: OK')
+    else:
+        print(f'Admin {usuario_admin} ya cambió su clave inicial (no se prueba el RUT)')
 print('Flujo completo con Docker: OK. Stock final:', stock)

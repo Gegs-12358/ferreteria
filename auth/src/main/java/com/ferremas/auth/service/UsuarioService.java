@@ -64,11 +64,48 @@ public class UsuarioService {
         return usuarioRepository.save(usuario);
     }
 
+    /** Acepta el correo o el usuario (sin @), que corresponde a usuario@ferremas.cl. */
+    public static String correoDe(String identificador) {
+        String limpio = identificador.trim().toLowerCase();
+        return limpio.contains("@") ? limpio : limpio + "@" + DOMINIO_INTERNO;
+    }
+
+    public static final String DOMINIO_INTERNO = "ferremas.cl";
+
     public Optional<Usuario> login(String email, String password) {
         if (email == null || password == null) {
             return Optional.empty();
         }
-        return usuarioRepository.findByEmail(email.trim().toLowerCase())
-                .filter(usuario -> passwordEncoder.matches(password, usuario.getPassword()));
+        return usuarioRepository.findByEmail(correoDe(email))
+                .filter(usuario -> claveCorrecta(usuario, password));
+    }
+
+    /** Con la clave inicial, el RUT sirve escrito con o sin puntos y guion. */
+    public boolean claveCorrecta(Usuario usuario, String password) {
+        if (password == null) {
+            return false;
+        }
+        if (passwordEncoder.matches(password, usuario.getPassword())) {
+            return true;
+        }
+        String rut = Rut.normalizar(password);
+        return usuario.debeCambiarClave() && !rut.isEmpty() && passwordEncoder.matches(rut, usuario.getPassword());
+    }
+
+    /** Devuelve el problema, o null si la clave nueva se guardó. */
+    public String cambiarClave(Usuario usuario, String actual, String nueva) {
+        if (!claveCorrecta(usuario, actual)) {
+            return "La contraseña actual no es correcta";
+        }
+        if (nueva == null || nueva.length() < 8) {
+            return "La contraseña nueva debe tener al menos 8 caracteres";
+        }
+        if (claveCorrecta(usuario, nueva) || !Rut.normalizar(nueva).isEmpty()) {
+            return "La contraseña nueva no puede ser la anterior ni un RUT";
+        }
+        usuario.setPassword(passwordEncoder.encode(nueva));
+        usuario.setDebeCambiarClave(false);
+        usuarioRepository.save(usuario);
+        return null;
     }
 }

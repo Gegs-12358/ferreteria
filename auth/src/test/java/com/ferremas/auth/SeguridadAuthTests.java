@@ -122,4 +122,71 @@ class SeguridadAuthTests {
                 .andExpect(status().isOk());
         assertThat(usuarios.findByEmail("x@prueba.cl").orElseThrow().getRol()).isEqualTo("CLIENTE");
     }
+
+    // --- Administrador inicial: usuario por nombre, clave = RUT, cambio obligatorio ---
+
+    private String crearAdminConRut() {
+        Usuario u = new Usuario();
+        u.setEmail("juan.perez@ferremas.cl");
+        u.setNombre("Juan Pérez");
+        u.setPassword(new BCryptPasswordEncoder().encode("123456785"));
+        u.setDebeCambiarClave(true);
+        u.getRoles().add(roles.findByNombre("ADMIN").orElseThrow());
+        usuarios.save(u);
+        return "juan.perez";
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode login(String usuario, String clave, int estado) throws Exception {
+        String cuerpo = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", usuario, "password", clave))))
+                .andExpect(status().is(estado)).andReturn().getResponse().getContentAsString();
+        return json.readTree(cuerpo);
+    }
+
+    private int cambiar(String tokenActual, String actual, String nueva) throws Exception {
+        return mvc.perform(post("/api/auth/cambiar-clave").header("Authorization", "Bearer " + tokenActual)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("actual", actual, "nueva", nueva))))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void elAdminEntraConSuNombreYRutYDebeCambiarLaClave() throws Exception {
+        String usuario = crearAdminConRut();
+        var respuesta = login(usuario, "12.345.678-5", 200);  // El RUT sirve con o sin puntos y guion
+        assertThat(respuesta.get("cambiar_clave").asBoolean()).isTrue();
+        String inicial = respuesta.get("token").asText();
+
+        // Con la clave inicial no puede hacer nada más que cambiarla
+        mvc.perform(get("/api/auth/usuarios").header("Authorization", "Bearer " + inicial))
+                .andExpect(status().isForbidden()).andExpect(content().string(containsString("cambiar")));
+
+        assertThat(cambiar(inicial, "otra-cosa", "Nueva.Clave.2026")).isEqualTo(400);    // Actual incorrecta
+        assertThat(cambiar(inicial, "123456785", "corta")).isEqualTo(400);              // Muy corta
+        assertThat(cambiar(inicial, "123456785", "12.345.678-5")).isEqualTo(400);       // Sigue siendo el RUT
+        assertThat(cambiar(inicial, "123456785", "Nueva.Clave.2026")).isEqualTo(200);
+
+        // Ya no entra con el RUT; con la nueva sí, sin aviso de cambio y con todos sus permisos
+        login(usuario, "12.345.678-5", 401);
+        var despues = login(usuario, "Nueva.Clave.2026", 200);
+        assertThat(despues.get("cambiar_clave").asBoolean()).isFalse();
+        mvc.perform(get("/api/auth/usuarios").header("Authorization", "Bearer " + despues.get("token").asText()))
+                .andExpect(status().isOk()).andExpect(content().string(not(containsString("12345678"))));
+    }
+
+    @Test
+    void elRutSoloSirveMientrasLaClaveSeaLaInicial() throws Exception {
+        crearAdminConRut();
+        Usuario u = usuarios.findByEmail("juan.perez@ferremas.cl").orElseThrow();
+        u.setDebeCambiarClave(false);
+        usuarios.save(u);
+        login("juan.perez", "12.345.678-5", 401);  // Con puntos ya no se acepta
+        login("juan.perez", "123456785", 200);      // Solo exacta
+    }
+
+    @Test
+    void cambiarLaClaveExigeSesion() throws Exception {
+        mvc.perform(post("/api/auth/cambiar-clave").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"actual\":\"x\",\"nueva\":\"Nueva.Clave.2026\"}")).andExpect(status().isForbidden());
+    }
 }

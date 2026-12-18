@@ -45,6 +45,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NOMBRE: ${ADMIN_NOMBRE:-}
+      ADMIN_RUT: ${ADMIN_RUT:-}
     ports: ["127.0.0.1:8084:8084"]  # El navegador inicia sesión directo aquí
     depends_on:
       postgres:

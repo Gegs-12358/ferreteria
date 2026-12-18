@@ -10,6 +10,7 @@ import com.ferremas.auth.security.JwtUtil;
 import com.ferremas.auth.service.UsuarioService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
@@ -45,15 +46,32 @@ public class AuthController {
         if (usuarioOpt.isPresent()) {
             Usuario usuario = usuarioOpt.get();
             String rol = usuario.getRol();
-            String token = jwtUtil.generateToken(usuario.getEmail(), usuario.getNombre(), rol);
+            String token = jwtUtil.generateToken(usuario.getEmail(), usuario.getNombre(), rol, usuario.debeCambiarClave());
             return ResponseEntity.ok(Map.of(
                 "token", token,
                 "usuario", usuario.getEmail(),
-                "nombre", usuario.getNombre(),
-                "rol", rol
+                "nombre", usuario.getNombre() == null ? "" : usuario.getNombre(),
+                "rol", rol,
+                "cambiar_clave", usuario.debeCambiarClave()
             ));
         }
         return ResponseEntity.status(401).body(Map.of("error", "Credenciales inválidas"));
+    }
+
+    /** Cambia la contraseña del usuario del token. Es lo único que permite un token con la clave inicial. */
+    @PostMapping("/cambiar-clave")
+    public ResponseEntity<?> cambiarClave(@RequestBody Map<String, String> datos, Authentication autenticacion) {
+        Optional<Usuario> usuarioOpt = usuarioRepository.findByEmail(autenticacion.getName());
+        if (usuarioOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("error", "Sesión inválida"));
+        }
+        Usuario usuario = usuarioOpt.get();
+        String problema = usuarioService.cambiarClave(usuario, datos.get("actual"), datos.get("nueva"));
+        if (problema != null) {
+            return ResponseEntity.badRequest().body(Map.of("error", problema));
+        }
+        String token = jwtUtil.generateToken(usuario.getEmail(), usuario.getNombre(), usuario.getRol(), false);
+        return ResponseEntity.ok(Map.of("token", token, "mensaje", "Contraseña actualizada"));
     }
 
     @GetMapping("/usuario")

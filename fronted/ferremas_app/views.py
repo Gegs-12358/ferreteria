@@ -24,6 +24,7 @@ def abrir_sesion(request, token):
     request.session['usuario_email'] = datos['sub']
     request.session['usuario_nombre'] = datos.get('nombre') or datos['sub']
     request.session['usuario_rol'] = datos['rol']
+    request.session['cambiar_clave'] = datos.get('cambiar_clave') is True
     request.session.set_expiry(max(0, datos['exp'] - datos.get('iat', datos['exp'])) or None)
     return True
 
@@ -459,3 +460,26 @@ def productos_bodega(request):
     for p in productos:
         p.pop('imagen', None)  # La foto no hace falta en la tabla
     return render(request, 'HTML/pedidos/bodega.html', {'productos': productos, 'busqueda': busqueda, 'error': error})
+
+
+def cambiar_clave(request):
+    """Obligatorio en el primer inicio de sesión del administrador, que entra con su RUT."""
+    if 'jwt' not in request.session:
+        return redirect('iniciar_sesion')
+    error = None
+    if request.method == 'POST':
+        actual, nueva = request.POST.get('actual', ''), request.POST.get('nueva', '')
+        if nueva != request.POST.get('confirmar', ''):
+            error = 'Las contraseñas nuevas no coinciden.'
+        else:
+            try:
+                resp = llamar(request, 'POST', f'{settings.AUTH_URL}/api/auth/cambiar-clave',
+                              json={'actual': actual, 'nueva': nueva})
+                if resp.status_code == 200 and abrir_sesion(request, resp.json().get('token')):
+                    messages.success(request, 'Contraseña actualizada. Ya puedes usar el sistema.')
+                    return redirect('inicio')
+                error = error_de(resp, 'No se pudo cambiar la contraseña.')
+            except (requests.RequestException, ValueError):
+                error = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
+    return render(request, 'HTML/usuarios/cambiar_clave.html', {
+        'error': error, 'obligatorio': request.session.get('cambiar_clave', False)})
