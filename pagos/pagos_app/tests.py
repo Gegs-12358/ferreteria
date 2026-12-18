@@ -55,6 +55,12 @@ class PagosTests(APITestCase):
         self.assertEqual(cupon.call_args.kwargs['amount_off'], 49950 - 44955)
         self.assertEqual(TransaccionPago.objects.get().monto, 44955)
 
+    @patch('pagos_app.views.stripe.checkout.Session.create', side_effect=stripe.AuthenticationError('sin clave'))
+    def test_sin_clave_de_stripe_avisa_que_use_transferencia(self, crear):
+        resp = self.client.post('/pagos/checkout/', {'pedido_id': 7}, format='json')
+        self.assertEqual(resp.status_code, 503)
+        self.assertIn('transferencia', resp.json()['error'])
+
     def test_no_cobra_pedidos_ajenos_ni_ya_pagados(self):
         self.get.return_value = Mock(status_code=404)
         self.assertEqual(self.client.post('/pagos/checkout/', {'pedido_id': 7}).status_code, 404)

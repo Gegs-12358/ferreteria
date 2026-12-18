@@ -60,6 +60,10 @@ class CrearCheckoutStripe(APIView):
                 success_url=f'{settings.FRONTEND_URL}/pago_exitoso/?session_id={{CHECKOUT_SESSION_ID}}',
                 cancel_url=f'{settings.FRONTEND_URL}/carrito/',
                 **extras)
+        except stripe.AuthenticationError:
+            log.error('Stripe rechazó la clave: revisa STRIPE_SECRET_KEY')
+            return Response({'error': 'El pago con tarjeta no está disponible por ahora. Puedes pagar por transferencia.'},
+                            status=503)
         except (requests.RequestException, stripe.StripeError):
             log.exception('No se pudo crear el cobro del pedido %s', pedido_id)
             return Response({'error': 'No se pudo iniciar el pago. Intenta de nuevo.'}, status=502)
