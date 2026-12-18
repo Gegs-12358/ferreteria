@@ -112,6 +112,7 @@ services:
       AUTH_URL: http://auth:8084
       PEDIDOS_URL: http://pedidos:8000
       PAGOS_URL: http://pagos:8000
+      PRODUCTOS_URL: http://productos:8085
     volumes:
       - fronted:/datos
     ports: ["127.0.0.1:8080:8000"]

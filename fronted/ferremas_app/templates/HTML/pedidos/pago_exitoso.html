@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Pago Exitoso - Ferretería Ferramas{% endblock %}
+{% block title %}Pago Exitoso - Ferretería Ferremas{% endblock %}
 
 {% block content %}
 <div class="container my-5">
@@ -79,7 +79,7 @@ async function renderBoleta(moneda) {
 
 // Limpia el carrito y actualiza el contador
 function limpiarCarritoFrontend() {
-  localStorage.removeItem('carritoFerramas');
+  localStorage.removeItem('carritoFerremas');
   localStorage.removeItem('detallePago');
   if (document.getElementById('contador-carrito')) {
     document.getElementById('contador-carrito').textContent = '0';

@@ -147,3 +147,4 @@ if len(JWT_SECRET.encode()) < 32:
 AUTH_URL = os.environ.get('AUTH_URL', 'http://localhost:8084')
 PEDIDOS_URL = os.environ.get('PEDIDOS_URL', 'http://localhost:8001')
 PAGOS_URL = os.environ.get('PAGOS_URL', 'http://localhost:8000')
+PRODUCTOS_URL = os.environ.get('PRODUCTOS_URL', 'http://localhost:8085')

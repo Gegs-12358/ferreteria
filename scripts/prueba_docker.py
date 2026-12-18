@@ -86,4 +86,10 @@ stock = requests.get(f'{PRODUCTOS}/productos/{producto}', timeout=10).json()['st
 assert stock == 3, stock
 assert 'entregado' in cliente.get(f'{TIENDA}/pedidos/').text
 assert requests.get(f'{TIENDA}/static/js/carrito.js', timeout=10).status_code == 200
+vendedor = sesion(correo['vendedor'], clave)
+assert 'Martillo de prueba' in vendedor.get(f'{TIENDA}/bodega/').text, 'El vendedor no ve el stock en bodega'
+r = cliente.post(f'{TIENDA}/contacto/', data={'nombre': 'Cliente', 'email': correo['cliente'],
+                                             'asunto': f'Consulta {corrida}', 'mensaje': '¿Tienen más martillos?'})
+assert 'Recibimos tu mensaje' in r.text, 'No se pudo enviar el formulario de contacto'
+assert f'Consulta {corrida}' in vendedor.get(f'{TIENDA}/mensajes/').text, 'El vendedor no ve el mensaje'
 print('Flujo completo con Docker: OK. Stock final:', stock)

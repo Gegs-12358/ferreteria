@@ -8,6 +8,9 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
+from .forms import ContactoForm
+from .models import MensajeContacto
+
 
 def abrir_sesion(request, token):
     """Abre la sesión con los datos del token, solo si auth lo firmó."""
@@ -398,3 +401,61 @@ def despachar_pedido(request, pedido_id):
 
 def en_construccion(request):
     return render(request, "HTML/en_construccion.html")
+
+
+# CONTACTO Y BODEGA (vendedores)
+ROLES_VENTA = ('VENDEDOR', 'ADMIN')
+ROLES_BODEGA = ('VENDEDOR', 'BODEGUERO', 'ADMIN')
+
+
+def contacto(request):
+    """El cliente deja una consulta; la ven los vendedores en 'Mensajes de clientes'."""
+    if request.method == 'POST':
+        form = ContactoForm(request.POST)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Recibimos tu mensaje. Un vendedor te responderá a tu correo.')
+            return redirect('contacto')
+    else:
+        form = ContactoForm(initial={'email': request.session.get('usuario_email', ''),
+                                     'nombre': request.session.get('usuario_nombre', '')})
+    return render(request, 'HTML/contacto/contacto.html', {'form': form})
+
+
+def mensajes_contacto(request):
+    if request.session.get('usuario_rol') not in ROLES_VENTA:
+        return redirect('inicio')
+    return render(request, 'HTML/contacto/mensajes.html', {'mensajes': MensajeContacto.objects.all()[:200]})
+
+
+@require_POST
+def marcar_respondido(request, mensaje_id):
+    if request.session.get('usuario_rol') not in ROLES_VENTA:
+        return redirect('inicio')
+    MensajeContacto.objects.filter(id=mensaje_id).update(
+        respondido=True, respondido_por=request.session.get('usuario_email', ''))
+    messages.success(request, 'Mensaje marcado como respondido.')
+    return redirect('mensajes_contacto')
+
+
+def productos_bodega(request):
+    """Vendedores y bodegueros ven el stock disponible. La consulta la hace el servidor, no el navegador."""
+    if request.session.get('usuario_rol') not in ROLES_BODEGA:
+        return redirect('inicio')
+    busqueda = request.GET.get('q', '').strip()[:60]
+    error = None
+    try:
+        resp = requests.get(f'{settings.PRODUCTOS_URL}/productos', timeout=10)
+        productos = resp.json() if resp.status_code == 200 else []
+        if not isinstance(productos, list):
+            productos = []
+    except (requests.RequestException, ValueError):
+        productos, error = [], 'No se pudo consultar el catálogo. Intenta de nuevo.'
+    if busqueda:
+        texto = busqueda.lower()
+        productos = [p for p in productos if any(texto in str(p.get(c) or '').lower()
+                                                 for c in ('nombre', 'marca', 'modelo', 'codigoBarras'))]
+    productos.sort(key=lambda p: (p.get('stock') or 0, str(p.get('nombre') or '')))
+    for p in productos:
+        p.pop('imagen', None)  # La foto no hace falta en la tabla
+    return render(request, 'HTML/pedidos/bodega.html', {'productos': productos, 'busqueda': busqueda, 'error': error})

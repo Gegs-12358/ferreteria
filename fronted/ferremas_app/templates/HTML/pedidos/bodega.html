@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}Productos en bodega - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<section class="container my-5">
+  <h2 class="text-center mb-4 display-5 fw-bold text-primary">Productos en bodega</h2>
+
+  <form method="get" class="row g-2 mb-4 justify-content-center">
+    <div class="col-md-6">
+      <input type="search" name="q" value="{{ busqueda }}" class="form-control" placeholder="Buscar por nombre, marca, modelo o código">
+    </div>
+    <div class="col-auto"><button class="btn btn-primary">Buscar</button></div>
+  </form>
+
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+  {% if productos %}
+  <div class="table-responsive">
+    <table class="table table-bordered table-hover align-middle">
+      <thead class="table-primary">
+        <tr><th>Código</th><th>Producto</th><th>Marca</th><th>Modelo</th><th class="text-end">Precio</th><th class="text-end">Stock</th></tr>
+      </thead>
+      <tbody>
+        {% for p in productos %}
+        <tr{% if not p.stock %} class="table-danger"{% elif p.stock < 5 %} class="table-warning"{% endif %}>
+          <td>{{ p.codigoBarras|default:p.id }}</td>
+          <td>{{ p.nombre }}</td>
+          <td>{{ p.marca|default:"—" }}</td>
+          <td>{{ p.modelo|default:"—" }}</td>
+          <td class="text-end text-nowrap">${{ p.precio|floatformat:"0g" }}</td>
+          <td class="text-end fw-bold">{{ p.stock|default:0 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small text-muted">En rojo, sin stock. En amarillo, menos de 5 unidades.</p>
+  {% elif not error %}
+  <p class="text-center text-muted">No hay productos{% if busqueda %} que coincidan con "{{ busqueda }}"{% endif %}.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -5,7 +5,7 @@
     <meta charset="UTF-8" />
     <meta name="csrf-token" content="{{ csrf_token }}" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{% block title %}Ferretería Ferramas{% endblock %}</title>
+    <title>{% block title %}Ferretería Ferremas{% endblock %}</title>
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"
@@ -24,7 +24,7 @@
       >
         <div class="d-flex align-items-center mb-2 mb-lg-0">
           <a class="navbar-brand fw-bold fs-3 me-3" href="{% url 'inicio' %}">
-            <i class="fas fa-tools me-2"></i>FERRAMAS
+            <i class="fas fa-tools me-2"></i>FERREMAS
           </a>
         </div>
         <form
@@ -154,6 +154,23 @@
                 <i class="fas fa-users me-1"></i> Pedidos de Clientes
               </a>
             </li>
+            <!-- Vendedor, bodeguero y admin: stock en bodega. Vendedor y admin: mensajes de clientes -->
+            {% with rol=request.session.usuario_rol %}
+            {% if rol == 'VENDEDOR' or rol == 'BODEGUERO' or rol == 'ADMIN' %}
+            <li class="nav-item mx-2">
+              <a class="nav-link" href="{% url 'productos_bodega' %}">
+                <i class="fas fa-boxes me-1"></i> Productos en bodega
+              </a>
+            </li>
+            {% endif %}
+            {% if rol == 'VENDEDOR' or rol == 'ADMIN' %}
+            <li class="nav-item mx-2">
+              <a class="nav-link" href="{% url 'mensajes_contacto' %}">
+                <i class="fas fa-envelope-open-text me-1"></i> Mensajes de clientes
+              </a>
+            </li>
+            {% endif %}
+            {% endwith %}
             <!-- BODEGUERO -->
             <li
               class="nav-item mx-2"
@@ -402,7 +419,7 @@
         <div class="row">
           <div class="col-md-4 mb-4">
             <h5 class="fw-bold mb-3">
-              <i class="fas fa-tools me-2"></i>FERRAMAS
+              <i class="fas fa-tools me-2"></i>FERREMAS
             </h5>
             <p>
               Tu aliado en herramientas y materiales de construcción desde 1998.
@@ -463,7 +480,12 @@
               </li>
               <li class="mb-2"><i class="fas fa-phone me-2"></i>22 765 4321</li>
               <li class="mb-2">
-                <i class="fas fa-envelope me-2"></i> contacto@ferramas.cl
+                <i class="fas fa-envelope me-2"></i> contacto@ferremas.cl
+              </li>
+              <li class="mb-2">
+                <a href="{% url 'contacto' %}" class="btn btn-sm btn-warning">
+                  <i class="fas fa-comment-dots me-1"></i> Escríbele a un vendedor
+                </a>
               </li>
             </ul>
           </div>
@@ -479,7 +501,7 @@
         <hr class="my-4" />
         <div class="row">
           <div class="col-md-6">
-            <p class="mb-0">© 2023 FERRAMAS - Todos los derechos reservados</p>
+            <p class="mb-0">© 2023 FERREMAS - Todos los derechos reservados</p>
           </div>
           <div class="col-md-6 text-md-end">
             <a href="#" class="text-white-50 me-3">Términos y condiciones</a>

@@ -60,4 +60,8 @@ urlpatterns = [
     path('stripe_checkout/', stripe_checkout, name='stripe_checkout'),
     path('despachar_pedido/<int:pedido_id>/', views.despachar_pedido, name='despachar_pedido'),
     path('pedido_transferencia/', views.pedido_transferencia, name='pedido_transferencia'),
+    path('contacto/', views.contacto, name='contacto'),
+    path('mensajes/', views.mensajes_contacto, name='mensajes_contacto'),
+    path('mensajes/<int:mensaje_id>/respondido/', views.marcar_respondido, name='marcar_respondido'),
+    path('bodega/', views.productos_bodega, name='productos_bodega'),
 ]

@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}Contacto - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<section class="container my-5" style="max-width: 720px">
+  <h2 class="text-center mb-2 display-5 fw-bold text-primary">Contacto</h2>
+  <p class="text-center text-muted mb-4">¿Tienes una consulta sobre un producto o tu pedido? Escríbenos y un vendedor te responderá a tu correo.</p>
+
+  {% for message in messages %}
+  <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+    {{ message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+  </div>
+  {% endfor %}
+
+  <form method="post" class="card shadow-sm p-4" novalidate>
+    {% csrf_token %}
+    {% for campo in form %}
+    <div class="mb-3">
+      <label for="{{ campo.id_for_label }}" class="form-label fw-bold">{{ campo.label }}</label>
+      {{ campo }}
+      {% for error in campo.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn btn-primary w-100">
+      <i class="fas fa-paper-plane me-2"></i>Enviar mensaje
+    </button>
+  </form>
+</section>
+{% endblock %}

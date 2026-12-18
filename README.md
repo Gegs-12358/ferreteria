@@ -26,8 +26,10 @@ Plataforma de e-commerce para una distribuidora de ferretería y construcción, 
 - **Dos métodos de pago:**
   - Tarjeta de débito/crédito via Stripe Checkout.
   - Transferencia bancaria (con confirmación manual por el Contador).
-- **Conversión de moneda en tiempo real** (CLP/USD) via API del Banco Central de Chile.
+- **Conversión de moneda en tiempo real** a USD, EUR y CNY, con los valores del Banco Central de Chile publicados por mindicador.cl.
 - **CRUD de usuarios** con gestión de roles desde panel de administración.
+- **Contacto con un vendedor:** el cliente deja su consulta y los vendedores la ven y la marcan como respondida.
+- **Productos en bodega:** vendedores y bodegueros consultan el stock, con búsqueda y alerta de stock bajo.
 - **Descuento automático de stock** al realizar una compra.
 
 ## Flujo de estados de un pedido

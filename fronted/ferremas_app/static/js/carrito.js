@@ -4,7 +4,7 @@ function formatearPrecio(precio) {
 }
 
 // Carrito global
-let carrito = JSON.parse(localStorage.getItem('carritoFerramas')) || [];
+let carrito = JSON.parse(localStorage.getItem('carritoFerremas')) || [];
 
 // Actualiza el contador del carrito en el header
 function actualizarContadorCarrito() {
@@ -22,7 +22,7 @@ function actualizarContadorCarrito() {
 
 // Guarda el carrito en localStorage
 function guardarCarrito() {
-  localStorage.setItem('carritoFerramas', JSON.stringify(carrito));
+  localStorage.setItem('carritoFerremas', JSON.stringify(carrito));
 }
 
 // Agrega un producto al carrito
@@ -429,7 +429,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (data.url) {
           window.location.href = data.url; // Stripe Checkout
         } else {
-          localStorage.removeItem('carritoFerramas');
+          localStorage.removeItem('carritoFerremas');
           alert('Pedido registrado por ' + formatearPrecio(data.total) + '. Realiza la transferencia a:\nBanco: BCI\nCuenta corriente: 12345678\nRUT: 76.123.456-7\nEnvía el comprobante a pagos@ferremas.cl');
           window.location.href = '/pedidos/';
         }
