@@ -25,6 +25,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.GET, "/productos/**", "/uploads/**").permitAll()
                 .requestMatchers("/error").permitAll()
+                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/productos/*/descontar-stock").hasRole("SERVICIO")
                 .requestMatchers("/productos/**").hasAnyRole("ADMIN", "BODEGUERO")
                 .anyRequest().denyAll())

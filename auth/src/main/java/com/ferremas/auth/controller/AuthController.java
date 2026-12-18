@@ -8,6 +8,9 @@ import com.ferremas.auth.repository.UsuarioRepository;
 import com.ferremas.auth.repository.RolRepository;
 import com.ferremas.auth.security.JwtUtil;
 import com.ferremas.auth.service.UsuarioService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
 
+@Tag(name = "Usuarios", description = "Registro, inicio de sesión y cuentas")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -30,6 +34,7 @@ public class AuthController {
 
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
+    @Operation(summary = "Registra un cliente", description = "Público. Siempre crea el rol CLIENTE. 409 si el correo ya existe.")
     @PostMapping("/registro")
     public ResponseEntity<?> registro(@RequestBody UsuarioDTO dto) {
         String problema = usuarioService.validar(dto, true, null);
@@ -40,6 +45,8 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("usuario", usuario.getEmail()));
     }
 
+    @Operation(summary = "Inicia sesión", description = "Público. Acepta el correo o el usuario del personal (juan.perez). "
+            + "Devuelve el token JWT y si debe cambiar su contraseña.")
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginDTO dto) {
         Optional<Usuario> usuarioOpt = usuarioService.login(dto.email, dto.password);
@@ -59,6 +66,8 @@ public class AuthController {
     }
 
     /** Cambia la contraseña del usuario del token. Es lo único que permite un token con la clave inicial. */
+    @Operation(summary = "Cambia la contraseña propia", description = "Con sesión. Es lo único que permite un token "
+            + "con la clave inicial.", security = @SecurityRequirement(name = "token"))
     @PostMapping("/cambiar-clave")
     public ResponseEntity<?> cambiarClave(@RequestBody Map<String, String> datos, Authentication autenticacion) {
         Optional<Usuario> usuarioOpt = usuarioRepository.findByEmail(autenticacion.getName());
@@ -78,6 +87,8 @@ public class AuthController {
      * Solo SERVICIO (la tienda). Crea el enlace para recuperar la contraseña y le devuelve el token a la tienda,
      * que lo envía por correo. El navegador nunca lo recibe, así que nadie puede saltarse el correo.
      */
+    @Operation(summary = "Crea un enlace para recuperar la contraseña", description = "Solo SERVICIO (la tienda, que lo "
+            + "envía por correo). Sirve una vez y vence en 30 minutos.", security = @SecurityRequirement(name = "token"))
     @PostMapping("/recuperar")
     public ResponseEntity<?> recuperar(@RequestBody Map<String, String> datos) {
         String identificador = datos.get("email");
@@ -100,6 +111,7 @@ public class AuthController {
     }
 
     /** Solo SERVICIO (la tienda). Cambia la contraseña con el token del correo, que sirve una sola vez. */
+    @Operation(summary = "Cambia la contraseña con el enlace del correo", description = "Solo SERVICIO.", security = @SecurityRequirement(name = "token"))
     @PostMapping("/restablecer")
     public ResponseEntity<?> restablecer(@RequestBody Map<String, String> datos) {
         UsuarioService.Restablecida resultado = usuarioService.restablecer(datos.get("token"), datos.get("nueva"));
@@ -109,6 +121,7 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("mensaje", "Contraseña restablecida", "email", resultado.email()));
     }
 
+    @Operation(summary = "Correo del token", description = "Con sesión.", security = @SecurityRequirement(name = "token"))
     @GetMapping("/usuario")
     public ResponseEntity<?> usuario(@RequestHeader("Authorization") String authHeader) {
         String token = authHeader.replace("Bearer ", "");
@@ -120,6 +133,8 @@ public class AuthController {
     }
 
     /** Solo ADMIN (SecurityConfig). Crea un usuario con su rol y una contraseña temporal. */
+    @Operation(summary = "Crea una cuenta del personal", description = "ADMIN. La contraseña es temporal: debe "
+            + "cambiarse en el primer inicio de sesión.", security = @SecurityRequirement(name = "token"))
     @PostMapping("/usuarios")
     public ResponseEntity<?> crearUsuario(@RequestBody UsuarioDTO dto) {
         String problema = usuarioService.validar(dto, true, null);
@@ -135,11 +150,13 @@ public class AuthController {
         return ResponseEntity.status(201).body(Map.of("id", usuario.getId(), "email", usuario.getEmail(), "rol", usuario.getRol()));
     }
 
+    @Operation(summary = "Lista las cuentas", description = "ADMIN. Nunca incluye contraseñas.", security = @SecurityRequirement(name = "token"))
     @GetMapping("/usuarios")
     public List<Usuario> listarUsuarios() {
         return usuarioRepository.findAll();
     }
 
+    @Operation(summary = "Ficha de una cuenta", description = "ADMIN.", security = @SecurityRequirement(name = "token"))
     @GetMapping("/usuarios/{id}")
     public ResponseEntity<?> getUsuarioById(@PathVariable UUID id) {
         Optional<Usuario> usuario = usuarioRepository.findById(id);
@@ -149,6 +166,7 @@ public class AuthController {
         return ResponseEntity.status(404).body(Map.of("error", "Usuario no encontrado"));
     }
 
+    @Operation(summary = "Elimina una cuenta", description = "ADMIN.", security = @SecurityRequirement(name = "token"))
     @DeleteMapping("/usuarios/{id}")
     public ResponseEntity<?> deleteUsuario(@PathVariable UUID id) {
         if (usuarioRepository.existsById(id)) {
@@ -158,6 +176,7 @@ public class AuthController {
         return ResponseEntity.status(404).body(Map.of("error", "Usuario no encontrado"));
     }
 
+    @Operation(summary = "Edita una cuenta", description = "ADMIN. Si trae contraseña, queda como temporal.", security = @SecurityRequirement(name = "token"))
     @PutMapping("/usuarios/{id}")
     public ResponseEntity<?> updateUsuario(@PathVariable UUID id, @RequestBody UsuarioDTO dto) {
         Optional<Usuario> usuarioOpt = usuarioRepository.findById(id);

@@ -2,6 +2,9 @@ package com.ferremas.productos.controller;
 
 import com.ferremas.productos.model.Producto;
 import com.ferremas.productos.repository.ProductoRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -11,6 +14,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
+@Tag(name = "Productos", description = "Catálogo, inventario y stock")
 @RestController
 @RequestMapping("/productos")
 public class ProductoController {
@@ -20,11 +24,14 @@ public class ProductoController {
         this.productoRepository = productoRepository;
     }
 
+    @Operation(summary = "Lista todo el catálogo", description = "Público. La imagen viene en base64.")
     @GetMapping
     public List<Producto> getAll() {
         return productoRepository.findAll();
     }
 
+    @Operation(summary = "Crea un producto", description = "ADMIN o BODEGUERO. Formulario multipart; la imagen es opcional. "
+            + "oferta y destacado: 1 = sí.", security = @SecurityRequirement(name = "token"))
     @PostMapping(consumes = { "multipart/form-data" })
     public Producto create(
             @RequestParam("nombre") String nombre,
@@ -72,11 +79,13 @@ public class ProductoController {
         return productoRepository.save(producto);
     }
 
+    @Operation(summary = "Ficha de un producto", description = "Público. 404 si no existe.")
     @GetMapping("/{id}")
     public ResponseEntity<Producto> getById(@PathVariable Long id) {
         return ResponseEntity.of(productoRepository.findById(id));
     }
 
+    @Operation(summary = "Elimina un producto", description = "ADMIN o BODEGUERO. 204 si se borró, 404 si no existe.", security = @SecurityRequirement(name = "token"))
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         if (!productoRepository.existsById(id)) {
@@ -86,6 +95,8 @@ public class ProductoController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Edita un producto", description = "ADMIN o BODEGUERO. Reemplaza todos los datos; si no se envía "
+            + "imagen, se conserva la anterior.", security = @SecurityRequirement(name = "token"))
     @PutMapping(value = "/{id}", consumes = { "multipart/form-data" })
     public ResponseEntity<Producto> update(
             @PathVariable Long id,
@@ -136,6 +147,7 @@ public class ProductoController {
         return ResponseEntity.ok(productoRepository.save(producto));
     }
 
+    @Operation(summary = "Edita un producto (igual que PUT)", description = "ADMIN o BODEGUERO.", security = @SecurityRequirement(name = "token"))
     @PatchMapping(value = "/{id}", consumes = { "multipart/form-data" })
     public ResponseEntity<Producto> partialUpdate(
             @PathVariable Long id,
@@ -187,6 +199,8 @@ public class ProductoController {
     }
 
     // Solo lo llama pedidos_ms, con un token de rol SERVICIO
+    @Operation(summary = "Descuenta stock", description = "Solo SERVICIO (pedidos_ms, al confirmarse un pago). "
+            + "409 si no alcanza: el stock nunca queda negativo.", security = @SecurityRequirement(name = "token"))
     @PostMapping("/{id}/descontar-stock")
     public ResponseEntity<?> descontarStock(@PathVariable Long id, @RequestParam("cantidad") int cantidad) {
         if (cantidad < 1) {
@@ -198,6 +212,8 @@ public class ProductoController {
         return ResponseEntity.ok(Map.of("ok", true));
     }
 
+    @Operation(summary = "Busca productos", description = "Público. Busca el texto en nombre, descripción, marca, "
+            + "código de barras y proveedor; si es un número, también por categoría.")
     @GetMapping("/buscar")
     public List<Producto> buscarProductos(
             @RequestParam(value = "query", required = false, defaultValue = "") String query) {

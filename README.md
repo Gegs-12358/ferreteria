@@ -81,6 +81,19 @@ pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mi
 - **Recuperar la contraseña.** En el login, "¿Olvidaste tu contraseña?" envía un enlace por correo que sirve una sola vez y vence en 30 minutos. La respuesta es la misma exista o no la cuenta, así nadie puede averiguar qué correos están registrados. En la base solo queda el hash del enlace, y solo la tienda (con un token de servicio) puede pedirlo a `auth`. Máximo 5 pedidos por hora por correo y por IP. El personal puede tener un **correo personal** (lo pone el admin, o `ADMIN_CORREO_PERSONAL` para el administrador inicial): el enlace llega ahí aunque inicie sesión con `juan.perez`. Sin SMTP en el `.env`, el correo aparece en `docker compose logs fronted`.
 - **Páginas de error propias** (400, 403, 404, 500 y formulario vencido), sin mostrar detalles internos.
 
+## Documentación de la API
+
+Con los contenedores levantados, cada servicio de Java publica su documentación interactiva (Swagger / OpenAPI). Ahí se ve cada ruta, qué recibe, qué responde y qué rol exige, y se puede probar desde el navegador:
+
+| Servicio | Documentación | Especificación OpenAPI |
+| --- | --- | --- |
+| `productos` | http://localhost:8085/swagger-ui.html | http://localhost:8085/v3/api-docs |
+| `auth` | http://localhost:8084/swagger-ui.html | http://localhost:8084/v3/api-docs |
+
+Para probar lo protegido (crear, editar o eliminar), haz login en `POST /api/auth/login` de `auth`, copia el `token` y pégalo en el botón **Authorize** de la página de productos.
+
+También hay una colección de **Postman** en [`docs/api/FERREMAS.postman_collection.json`](docs/api/FERREMAS.postman_collection.json): impórtala, corre "Iniciar sesión" con una cuenta ADMIN o BODEGUERO y el token queda guardado para el resto de las solicitudes.
+
 ## Pruebas
 
 Hay **192 pruebas automáticas**. Usan bases temporales y servicios simulados, así que no tocan los datos del sistema ni cobran nada de verdad. GitHub Actions las corre en cada cambio, y además levanta todo con Docker y recorre una compra completa (`scripts/prueba_docker.py`).

@@ -24,6 +24,7 @@ public class SecurityConfig {
             .httpBasic(httpBasic -> httpBasic.disable())
             .authorizeHttpRequests(authz -> authz
                 .requestMatchers("/api/auth/login", "/api/auth/registro").permitAll()
+                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/api/auth/usuarios/**").hasRole("ADMIN")
                 .requestMatchers("/api/auth/recuperar", "/api/auth/restablecer").hasRole("SERVICIO")
                 .anyRequest().authenticated()

@@ -1,0 +1,467 @@
+{
+  "info": {
+    "name": "FERREMAS · API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Servicios auth (8084) y productos (8085) de FERREMAS, levantados con docker compose.\n\n1. Corre \"Iniciar sesión\" con una cuenta ADMIN o BODEGUERO: guarda el token en la variable {{token}}.\n2. Después, las demás solicitudes lo usan solas.\n\nLa documentación interactiva está en http://localhost:8084/swagger-ui.html y http://localhost:8085/swagger-ui.html."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "auth",
+      "value": "http://localhost:8084"
+    },
+    {
+      "key": "productos",
+      "value": "http://localhost:8085"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "producto_id",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Usuarios (auth)",
+      "item": [
+        {
+          "name": "Iniciar sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{auth}}/api/auth/login",
+              "host": [
+                "{{auth}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Guarda el token en {{token}}. Acepta el correo o el usuario del personal.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"juan.perez\",\n  \"password\": \"tu-contraseña\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const datos = pm.response.json();",
+                  "pm.test(\"Entrega un token\", () => pm.expect(datos.token).to.be.a(\"string\"));",
+                  "pm.collectionVariables.set(\"token\", datos.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar cliente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{auth}}/api/auth/registro",
+              "host": [
+                "{{auth}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "registro"
+              ]
+            },
+            "description": "Público. Siempre crea el rol CLIENTE.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"cliente@ejemplo.cl\",\n  \"password\": \"Clave.Segura.2026\",\n  \"nombre\": \"Ana\",\n  \"apellido\": \"Soto\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Listar usuarios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{auth}}/api/auth/usuarios",
+              "host": [
+                "{{auth}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "usuarios"
+              ]
+            },
+            "description": "Solo ADMIN. Nunca incluye contraseñas."
+          }
+        },
+        {
+          "name": "Crear personal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{auth}}/api/auth/usuarios",
+              "host": [
+                "{{auth}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "usuarios"
+              ]
+            },
+            "description": "Solo ADMIN. La contraseña es temporal.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"vendedor@ferremas.cl\",\n  \"password\": \"Temporal.2026\",\n  \"nombre\": \"Vero\",\n  \"rol\": \"VENDEDOR\",\n  \"correoPersonal\": \"vero@gmail.com\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Productos",
+      "item": [
+        {
+          "name": "Catálogo completo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{productos}}/productos",
+              "host": [
+                "{{productos}}"
+              ],
+              "path": [
+                "productos"
+              ]
+            },
+            "description": "Público.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Responde 200\", () => pm.response.to.have.status(200));",
+                  "const lista = pm.response.json();",
+                  "if (lista.length) pm.collectionVariables.set(\"producto_id\", lista[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{productos}}/productos/buscar?query=taladro",
+              "host": [
+                "{{productos}}"
+              ],
+              "path": [
+                "productos",
+                "buscar"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "taladro"
+                }
+              ]
+            },
+            "description": "Público. Busca en nombre, descripción, marca, código de barras y proveedor; si es un número, también por categoría.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Ver un producto",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{productos}}/productos/{{producto_id}}",
+              "host": [
+                "{{productos}}"
+              ],
+              "path": [
+                "productos",
+                "{{producto_id}}"
+              ]
+            },
+            "description": "Público. 404 si no existe.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Crear producto",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{productos}}/productos",
+              "host": [
+                "{{productos}}"
+              ],
+              "path": [
+                "productos"
+              ]
+            },
+            "description": "ADMIN o BODEGUERO. Formulario multipart; oferta y destacado: 1 = sí.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nombre",
+                  "value": "Taladro percutor",
+                  "type": "text"
+                },
+                {
+                  "key": "descripcion",
+                  "value": "13 mm, 650 W",
+                  "type": "text"
+                },
+                {
+                  "key": "precio",
+                  "value": "89090",
+                  "type": "text"
+                },
+                {
+                  "key": "precioOferta",
+                  "value": "",
+                  "type": "text"
+                },
+                {
+                  "key": "stock",
+                  "value": "10",
+                  "type": "text"
+                },
+                {
+                  "key": "estado",
+                  "value": "activo",
+                  "type": "text"
+                },
+                {
+                  "key": "categoriaId",
+                  "value": "4",
+                  "type": "text"
+                },
+                {
+                  "key": "marca",
+                  "value": "Bosch",
+                  "type": "text"
+                },
+                {
+                  "key": "modelo",
+                  "value": "GSB 13 RE",
+                  "type": "text"
+                },
+                {
+                  "key": "codigoBarras",
+                  "value": "7891234567890",
+                  "type": "text"
+                },
+                {
+                  "key": "proveedor",
+                  "value": "Bosch Chile",
+                  "type": "text"
+                },
+                {
+                  "key": "oferta",
+                  "value": "0",
+                  "type": "text"
+                },
+                {
+                  "key": "destacado",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "imagen",
+                  "type": "file",
+                  "src": [],
+                  "description": "Opcional"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Creado\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"producto_id\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar producto",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{productos}}/productos/{{producto_id}}",
+              "host": [
+                "{{productos}}"
+              ],
+              "path": [
+                "productos",
+                "{{producto_id}}"
+              ]
+            },
+            "description": "ADMIN o BODEGUERO. Sin imagen se conserva la anterior.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nombre",
+                  "value": "Taladro percutor",
+                  "type": "text"
+                },
+                {
+                  "key": "descripcion",
+                  "value": "13 mm, 650 W",
+                  "type": "text"
+                },
+                {
+                  "key": "precio",
+                  "value": "84990",
+                  "type": "text"
+                },
+                {
+                  "key": "precioOferta",
+                  "value": "",
+                  "type": "text"
+                },
+                {
+                  "key": "stock",
+                  "value": "10",
+                  "type": "text"
+                },
+                {
+                  "key": "estado",
+                  "value": "activo",
+                  "type": "text"
+                },
+                {
+                  "key": "categoriaId",
+                  "value": "4",
+                  "type": "text"
+                },
+                {
+                  "key": "marca",
+                  "value": "Bosch",
+                  "type": "text"
+                },
+                {
+                  "key": "modelo",
+                  "value": "GSB 13 RE",
+                  "type": "text"
+                },
+                {
+                  "key": "codigoBarras",
+                  "value": "7891234567890",
+                  "type": "text"
+                },
+                {
+                  "key": "proveedor",
+                  "value": "Bosch Chile",
+                  "type": "text"
+                },
+                {
+                  "key": "oferta",
+                  "value": "0",
+                  "type": "text"
+                },
+                {
+                  "key": "destacado",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "imagen",
+                  "type": "file",
+                  "src": [],
+                  "description": "Opcional"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Eliminar producto",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{productos}}/productos/{{producto_id}}",
+              "host": [
+                "{{productos}}"
+              ],
+              "path": [
+                "productos",
+                "{{producto_id}}"
+              ]
+            },
+            "description": "ADMIN o BODEGUERO. 204 si se borró."
+          }
+        }
+      ]
+    }
+  ]
+}
