@@ -9,6 +9,6 @@ RUN mvn -B -q package -DskipTests
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=compilacion /app/target/*.jar app.jar
-RUN useradd --system ferremas && mkdir -p uploads && chown ferremas uploads
+RUN useradd --system --create-home ferremas && mkdir -p uploads && chown ferremas uploads
 USER ferremas
 ENTRYPOINT ["java", "-jar", "app.jar"]

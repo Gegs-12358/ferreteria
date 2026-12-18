@@ -8,7 +8,7 @@ COPY . .
 # Los estáticos se reúnen al construir. Las claves de esta línea son de relleno y no quedan en la imagen.
 RUN JWT_SECRET=relleno-solo-para-construir-la-imagen-0000 DJANGO_SECRET_KEY=relleno \
     python manage.py collectstatic --noinput >/dev/null
-RUN useradd --system ferremas && mkdir -p /datos && chown ferremas /datos
+RUN useradd --system --create-home ferremas && mkdir -p /datos && chown ferremas /datos
 USER ferremas
 ARG WSGI
 ENV WSGI=${WSGI}
