@@ -359,7 +359,9 @@ class PuenteTests(TestCase):
             self.assertEqual(self.client.post('/api/productos/', {'nombre': 'Taladro'}).status_code, 201, rol)
         cabeceras = llamada.call_args.kwargs['headers']
         self.assertTrue(cabeceras['Authorization'].startswith('Bearer '))  # El token sale de la sesión
-        self.assertEqual(llamada.call_args.kwargs['data'], {'nombre': 'Taladro'})
+        # Sin imagen igual viaja como multipart: el campo va como parte del formulario
+        self.assertEqual(llamada.call_args.kwargs['files'], [('nombre', (None, 'Taladro'))])
+        self.assertNotIn('data', llamada.call_args.kwargs)
 
     @patch('ferremas_app.views.requests.request')
     def test_la_imagen_viaja_al_servicio(self, llamada):
@@ -368,7 +370,8 @@ class PuenteTests(TestCase):
         iniciar(self.client, 'ADMIN')
         foto = SimpleUploadedFile('taladro.jpg', b'\xff\xd8imagen', content_type='image/jpeg')
         self.client.post('/api/productos/', {'nombre': 'Taladro', 'imagen': foto})
-        self.assertEqual(llamada.call_args.kwargs['files']['imagen'], ('taladro.jpg', b'\xff\xd8imagen', 'image/jpeg'))
+        self.assertIn(('imagen', ('taladro.jpg', b'\xff\xd8imagen', 'image/jpeg')), llamada.call_args.kwargs['files'])
+        self.assertIn(('nombre', (None, 'Taladro')), llamada.call_args.kwargs['files'])
         # PATCH con formulario: se reenvía el cuerpo tal cual, con su boundary
         cuerpo = b'--limite\r\nContent-Disposition: form-data; name="stock"\r\n\r\n4\r\n--limite--\r\n'
         self.client.patch('/api/productos/3/', cuerpo, content_type='multipart/form-data; boundary=limite')

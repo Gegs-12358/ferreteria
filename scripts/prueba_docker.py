@@ -1,7 +1,13 @@
 """Prueba de humo con docker compose levantado: un cliente compra por transferencia y el pedido recorre todo el flujo.
 
-Uso: python scripts/prueba_docker.py   (lee ADMIN_EMAIL y ADMIN_PASSWORD del entorno)
+Uso:
+    python scripts/prueba_docker.py                       (lee ADMIN_EMAIL y ADMIN_PASSWORD del entorno)
+    python scripts/prueba_docker.py --limpiar-anteriores  (borra productos y usuarios de prueba de corridas antiguas)
+
+Todo lo que crea la prueba (productos y usuarios) se borra al terminar, aunque falle.
+Los pedidos quedan como historial: pedidos_ms no permite borrarlos.
 """
+import atexit
 import os
 import re
 import sys
@@ -40,6 +46,45 @@ def sesion(email, clave):
     return s
 
 
+# Lo que crea esta corrida, para borrarlo al final
+creados = {'productos': [], 'usuarios': []}
+PRODUCTO_DE_PRUEBA = re.compile(r'^(Martillo de prueba|Taladro \d{9,})$')
+USUARIO_DE_PRUEBA = re.compile(r'^(cliente|contador2?|bodeguero|vendedor)(\.\d+)?@prueba\.cl$')
+
+
+def borrar(token_admin, productos, correos):
+    cabecera = {'Authorization': f'Bearer {token_admin}'}
+    for id_producto in productos:
+        requests.delete(f'{PRODUCTOS}/productos/{id_producto}', headers=cabecera, timeout=10)
+    if correos:
+        for u in requests.get(f'{AUTH}/api/auth/usuarios', headers=cabecera, timeout=10).json():
+            if u['email'] in correos:
+                requests.delete(f"{AUTH}/api/auth/usuarios/{u['id']}", headers=cabecera, timeout=10)
+
+
+def limpiar_corrida():
+    try:
+        borrar(token(os.environ['ADMIN_EMAIL'], os.environ['ADMIN_PASSWORD']), creados['productos'], creados['usuarios'])
+        print(f"Limpieza: {len(creados['productos'])} productos y {len(creados['usuarios'])} usuarios de prueba borrados")
+    except (requests.RequestException, KeyError, ValueError) as exc:
+        print('No se pudo limpiar lo creado por la prueba:', exc)
+
+
+def limpiar_anteriores():
+    """Borra lo que dejaron corridas antiguas de este script (antes no se limpiaba)."""
+    admin_token = token(os.environ['ADMIN_EMAIL'], os.environ['ADMIN_PASSWORD'])
+    productos = [p for p in requests.get(f'{PRODUCTOS}/productos', timeout=10).json() if PRODUCTO_DE_PRUEBA.match(p.get('nombre') or '')]
+    usuarios = [u for u in requests.get(f'{AUTH}/api/auth/usuarios', headers={'Authorization': f'Bearer {admin_token}'},
+                                        timeout=10).json()
+                if USUARIO_DE_PRUEBA.match(u['email']) and u['email'] != os.environ['ADMIN_EMAIL']]
+    for p in productos:
+        print('  producto:', p['id'], p['nombre'])
+    for u in usuarios:
+        print('  usuario:', u['email'])
+    borrar(admin_token, [p['id'] for p in productos], {u['email'] for u in usuarios})
+    print(f'Borrados {len(productos)} productos y {len(usuarios)} usuarios de prueba antiguos.')
+
+
 def paso(s, ruta):
     html = s.post(f'{TIENDA}/{ruta}/').text
     assert 'alert-success' in html, f'Falló {ruta}'
@@ -48,17 +93,24 @@ def paso(s, ruta):
 for url in (f'{TIENDA}/', f'{PRODUCTOS}/productos', f'{AUTH}/api/auth/login'):
     esperar(url)
 
+if '--limpiar-anteriores' in sys.argv:
+    limpiar_anteriores()
+    sys.exit(0)
+atexit.register(limpiar_corrida)
+
 admin = token(os.environ['ADMIN_EMAIL'], os.environ['ADMIN_PASSWORD'])
 campos = {'nombre': 'Martillo de prueba', 'precio': '10000', 'stock': '5', 'estado': 'activo', 'categoriaId': '1'}
 r = requests.post(f'{PRODUCTOS}/productos', headers={'Authorization': f'Bearer {admin}'}, timeout=10,
                   files={k: (None, v) for k, v in campos.items()})  # el controlador recibe multipart/form-data
 r.raise_for_status()
 producto = r.json()['id']
+creados['productos'].append(producto)
 print('Producto creado por el administrador:', producto)
 
 # Usuarios nuevos en cada corrida: la prueba no depende de cuentas que alguien pudo cambiar
 clave, corrida = 'Prueba.Docker.2026', int(time.time())
 correo = {rol: f'{rol}.{corrida}@prueba.cl' for rol in ('cliente', 'contador', 'bodeguero', 'vendedor')}
+creados['usuarios'] += [*correo.values(), f'contador2.{corrida}@prueba.cl']
 for rol, email in correo.items():
     r = requests.post(f'{AUTH}/api/auth/registro', timeout=10, json={'email': email, 'password': clave, 'nombre': rol.title()})
     assert r.status_code == 200, r.text
@@ -123,6 +175,7 @@ if os.environ.get('ADMIN_RUT'):
 admin_tienda = sesion(os.environ['ADMIN_EMAIL'], os.environ['ADMIN_PASSWORD'])
 r = admin_tienda.post(f'{TIENDA}/api/productos/', files={k: (None, v) for k, v in {**campos, 'nombre': f'Taladro {corrida}'}.items()})
 assert r.status_code in (200, 201), f'El admin no pudo crear un producto por la tienda: {r.status_code} {r.text[:200]}'
+creados['productos'].append(r.json()['id'])
 assert f'Taladro {corrida}' in requests.get(f'{TIENDA}/api/productos/', timeout=10).text
 assert cliente.post(f'{TIENDA}/api/productos/', files={'nombre': (None, 'x')}).status_code == 403
 print('Inventario por la tienda, con permisos por rol: OK')

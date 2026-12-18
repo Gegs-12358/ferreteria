@@ -543,9 +543,12 @@ def reenviar(request, url):
         cabeceras['Authorization'] = f"Bearer {request.session['jwt']}"
     if request.method in METODOS_CON_CUERPO:
         if request.method == 'POST' and request.content_type == 'multipart/form-data':
-            # Formulario con imagen enviado por POST: Django ya lo leyó, así que se arma de nuevo
-            extra['data'] = request.POST.dict()
-            extra['files'] = {nombre: (f.name, f.read(), f.content_type) for nombre, f in request.FILES.items()}
+            # Formulario enviado por POST: Django ya lo leyó, así que se arma de nuevo como multipart.
+            # Los campos de texto también van como partes del formulario: así sigue siendo multipart aunque
+            # no venga imagen (productos solo acepta multipart/form-data).
+            partes = [(nombre, (None, valor)) for nombre, valores in request.POST.lists() for valor in valores]
+            partes += [(nombre, (f.name, f.read(), f.content_type)) for nombre, f in request.FILES.items()]
+            extra['files'] = partes
         else:
             # JSON, o PUT/PATCH con formulario: se reenvía el cuerpo tal cual, con su Content-Type completo
             cabeceras['Content-Type'] = request.META.get('CONTENT_TYPE') or 'application/json'
