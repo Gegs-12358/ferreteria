@@ -55,31 +55,32 @@ r.raise_for_status()
 producto = r.json()['id']
 print('Producto creado por el administrador:', producto)
 
-clave = 'Prueba.Docker.2026'
-for rol in ('cliente', 'contador', 'bodeguero', 'vendedor'):
-    r = requests.post(f'{AUTH}/api/auth/registro', timeout=10,
-                      json={'email': f'{rol}@prueba.cl', 'password': clave, 'nombre': rol.title()})
-    assert r.status_code in (200, 409), r.text
+# Usuarios nuevos en cada corrida: la prueba no depende de cuentas que alguien pudo cambiar
+clave, corrida = 'Prueba.Docker.2026', int(time.time())
+correo = {rol: f'{rol}.{corrida}@prueba.cl' for rol in ('cliente', 'contador', 'bodeguero', 'vendedor')}
+for rol, email in correo.items():
+    r = requests.post(f'{AUTH}/api/auth/registro', timeout=10, json={'email': email, 'password': clave, 'nombre': rol.title()})
+    assert r.status_code == 200, r.text
 usuarios = requests.get(f'{AUTH}/api/auth/usuarios', headers={'Authorization': f'Bearer {admin}'}, timeout=10).json()
 for u in usuarios:
-    rol = u['email'].split('@')[0].upper()
-    if rol in ('CONTADOR', 'BODEGUERO', 'VENDEDOR'):
+    rol = u['email'].split('.')[0].upper()
+    if u['email'] in correo.values() and rol in ('CONTADOR', 'BODEGUERO', 'VENDEDOR'):
         requests.put(f"{AUTH}/api/auth/usuarios/{u['id']}", headers={'Authorization': f'Bearer {admin}'}, timeout=10,
                      json={'email': u['email'], 'nombre': u['nombre'], 'rol': rol}).raise_for_status()
 
-cliente = sesion('cliente@prueba.cl', clave)
+cliente = sesion(correo['cliente'], clave)
 r = cliente.post(f'{TIENDA}/pedido_transferencia/', json={'carrito': [{'id': producto, 'cantidad': 2, 'precio_unitario': 1}]})
 datos = r.json()
 assert r.status_code == 200 and float(datos['total']) == 20000, datos
 pedido = datos['id']
 print('Pedido', pedido, 'por', datos['total'], '(el precio enviado por el navegador se ignoró)')
 
-paso(sesion('contador@prueba.cl', clave), f'confirmar_pago/{pedido}')
-bodeguero = sesion('bodeguero@prueba.cl', clave)
+paso(sesion(correo['contador'], clave), f'confirmar_pago/{pedido}')
+bodeguero = sesion(correo['bodeguero'], clave)
 paso(bodeguero, f'preparar_pedido/{pedido}')
 paso(bodeguero, f'entregar_a_vendedor/{pedido}')
-paso(sesion('vendedor@prueba.cl', clave), f'despachar_pedido/{pedido}')
-paso(sesion('contador@prueba.cl', clave), f'registrar_entrega/{pedido}')
+paso(sesion(correo['vendedor'], clave), f'despachar_pedido/{pedido}')
+paso(sesion(correo['contador'], clave), f'registrar_entrega/{pedido}')
 
 stock = requests.get(f'{PRODUCTOS}/productos/{producto}', timeout=10).json()['stock']
 assert stock == 3, stock
