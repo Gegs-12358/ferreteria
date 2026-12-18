@@ -90,10 +90,10 @@ Hay **192 pruebas automáticas**. Usan bases temporales y servicios simulados, a
 | `fronted` (tienda) | 87 | 99,7 % | `python manage.py test` |
 | `pedidos_ms` | 18 | 100 % | `python manage.py test` |
 | `pagos` | 34 | 100 % | `python manage.py test` |
-| `auth` | 37 | se mide con el script | `mvn test` |
-| `productos` | 16 | se mide con el script | `mvn test` |
+| `auth` | 37 | 97,0 % | `mvn test` |
+| `productos` | 16 | 96,7 % | `mvn test` |
 
-Cobertura medida el 18/12/2026 con `coverage.py` (Python) y JaCoCo (Java), sin contar migraciones ni la configuración. Cada servicio tiene un mínimo: 95 % en los de Python (`.coveragerc`) y 80 % en los de Java (JaCoCo, en el `pom.xml`). Si un cambio deja código sin probar y la cobertura baja de ese mínimo, GitHub Actions falla. El resumen de cada corrida muestra el porcentaje de los cinco servicios.
+Cobertura medida el 18/12/2026 con `coverage.py` (Python) y JaCoCo (Java), sin contar migraciones ni la configuración. Cada servicio tiene un mínimo: 95 % en los de Python (`.coveragerc`) y 90 % en los de Java (JaCoCo, en el `pom.xml`). Si un cambio deja código sin probar y la cobertura baja de ese mínimo, GitHub Actions falla. El resumen de cada corrida muestra el porcentaje de los cinco servicios.
 
 Para medirla en tu equipo, con los contenedores levantados:
 
