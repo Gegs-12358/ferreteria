@@ -1,6 +1,7 @@
 import json
 from unittest.mock import Mock, patch
 
+from django.conf import settings
 from django.test import TestCase
 
 from ferremas_app.tests.base import iniciar
@@ -18,7 +19,7 @@ class PuenteTests(TestCase):
         resp = self.client.get('/api/productos/')
         self.assertEqual(resp.json(), [{'id': 1}])
         metodo, url = llamada.call_args.args
-        self.assertEqual((metodo, url), ('GET', 'http://localhost:8085/productos'))
+        self.assertEqual((metodo, url), ('GET', f'{settings.PRODUCTOS_URL}/productos'))
         self.assertNotIn('Authorization', llamada.call_args.kwargs['headers'])
         self.client.get('/api/productos/buscar/?query=taladro')
         self.assertTrue(llamada.call_args.args[1].endswith('/productos/buscar'))
@@ -71,7 +72,7 @@ class PuenteTests(TestCase):
         iniciar(self.client, 'ADMIN')
         self.client.put(f'/api/usuarios/{uid}/', json.dumps({'nombre': 'Vero'}), content_type='application/json')
         metodo, url = llamada.call_args.args
-        self.assertEqual((metodo, url), ('PUT', f'http://localhost:8084/api/auth/usuarios/{uid}'))
+        self.assertEqual((metodo, url), ('PUT', f'{settings.AUTH_URL}/api/auth/usuarios/{uid}'))
         self.assertEqual(json.loads(llamada.call_args.kwargs['data']), {'nombre': 'Vero'})
         self.assertEqual(self.client.get('/api/usuarios/no-es-uuid/').status_code, 404)
         self.assertEqual(self.client.patch(f'/api/usuarios/{uid}/').status_code, 405)
