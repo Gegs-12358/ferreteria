@@ -239,14 +239,25 @@ def crud_usuarios(request):
 def base(request):
     return render(request, 'base.html')
 
+def volver_al_formulario(request, nombre_url, **datos):
+    """Patrón POST → redirección → GET: así recargar la página nunca reenvía el formulario
+    (por ejemplo, una clave mala que sumaría otro intento fallido)."""
+    request.session[f'resultado_{nombre_url}'] = datos
+    return redirect(nombre_url)
+
+
+def resultado_anterior(request, nombre_url):
+    return request.session.pop(f'resultado_{nombre_url}', {})
+
+
 def iniciar_sesion(request):
-    mensaje = None
-    if request.method == 'POST':
-        correo = (request.POST.get('email') or '').strip()
-        if LIMITE_LOGIN.superado(request, correo):
-            auditar(request, 'LOGIN_BLOQUEADO', 'Demasiados intentos fallidos', usuario=correo)
-            return render(request, 'HTML/usuarios/iniciar_sesion.html', {
-                'mensaje': 'Demasiados intentos fallidos. Espera 15 minutos antes de volver a intentarlo.'}, status=429)
+    if request.method != 'POST':
+        return render(request, 'HTML/usuarios/iniciar_sesion.html', resultado_anterior(request, 'iniciar_sesion'))
+    correo = (request.POST.get('email') or '').strip()
+    if LIMITE_LOGIN.superado(request, correo):
+        auditar(request, 'LOGIN_BLOQUEADO', 'Demasiados intentos fallidos', usuario=correo)
+        mensaje = 'Demasiados intentos fallidos. Espera 15 minutos antes de volver a intentarlo.'
+    else:
         try:
             response = requests.post(f'{settings.AUTH_URL}/api/auth/login', json={
                 "email": correo,
@@ -260,7 +271,7 @@ def iniciar_sesion(request):
             mensaje = 'Credenciales inválidas.'
         except requests.RequestException:
             mensaje = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
-    return render(request, 'HTML/usuarios/iniciar_sesion.html', {'mensaje': mensaje})
+    return volver_al_formulario(request, 'iniciar_sesion', mensaje=mensaje, correo=correo[:254])
 
 
 @require_POST
@@ -524,43 +535,42 @@ def enlace_restablecer(request, token):
 
 def recuperar_clave(request):
     """Siempre responde lo mismo, exista o no la cuenta, para no revelar qué correos están registrados."""
+    if request.method != 'POST':
+        return render(request, 'HTML/usuarios/recuperar_clave.html', resultado_anterior(request, 'recuperar_clave'))
     error = enviado = None
-    estado = 200
-    if request.method == 'POST':
-        correo = (request.POST.get('email') or '').strip()
-        if not correo:
-            error = 'Ingresa tu correo.'
-        elif LIMITE_RECUPERAR.superado(request, correo):
-            error = 'Ya pediste varios enlaces. Espera una hora o revisa tu correo.'
-            estado = 429
-        else:
-            LIMITE_RECUPERAR.contar_fallo(request, correo)  # Cuenta cada pedido, exista o no la cuenta
-            try:
-                resp = requests.post(f'{settings.AUTH_URL}/api/auth/recuperar', json={'email': correo},
-                                     headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=5)
-                if resp.status_code == 200:
-                    datos = resp.json()
-                    enlace = enlace_restablecer(request, datos['token'])
-                    send_mail(
-                        'Recupera tu contraseña de FERREMAS',
-                        f"Hola {datos.get('nombre') or ''}:\n\n"
-                        f'Pediste crear una contraseña nueva. Entra a este enlace dentro de los próximos '
-                        f"{datos.get('minutos', 30)} minutos:\n\n{enlace}\n\n"
-                        'El enlace sirve una sola vez. Si no fuiste tú, ignora este correo: tu contraseña sigue igual.\n\n'
-                        'Ferretería FERREMAS',
-                        None, [datos.get('enviar_a') or datos['email']])
-                    auditar(request, 'CLAVE_RECUPERACION', 'Enlace enviado', usuario=datos['email'])
-                elif resp.status_code == 404:
-                    auditar(request, 'CLAVE_RECUPERACION', 'Correo sin cuenta', usuario=correo)
-                else:
-                    error = 'No se pudo enviar el enlace. Intenta de nuevo en unos minutos.'
-            except (requests.RequestException, ValueError, KeyError):
-                error = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
-            except OSError:  # El servidor de correo no respondió
-                error = 'No se pudo enviar el correo. Intenta de nuevo en unos minutos.'
-            enviado = error is None
-    return render(request, 'HTML/usuarios/recuperar_clave.html', {
-        'error': error, 'mensaje': RESPUESTA_RECUPERAR if enviado else None}, status=estado)
+    correo = (request.POST.get('email') or '').strip()
+    if not correo:
+        error = 'Ingresa tu correo.'
+    elif LIMITE_RECUPERAR.superado(request, correo):
+        error = 'Ya pediste varios enlaces. Espera una hora o revisa tu correo.'
+    else:
+        LIMITE_RECUPERAR.contar_fallo(request, correo)  # Cuenta cada pedido, exista o no la cuenta
+        try:
+            resp = requests.post(f'{settings.AUTH_URL}/api/auth/recuperar', json={'email': correo},
+                                 headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=5)
+            if resp.status_code == 200:
+                datos = resp.json()
+                enlace = enlace_restablecer(request, datos['token'])
+                send_mail(
+                    'Recupera tu contraseña de FERREMAS',
+                    f"Hola {datos.get('nombre') or ''}:\n\n"
+                    f'Pediste crear una contraseña nueva. Entra a este enlace dentro de los próximos '
+                    f"{datos.get('minutos', 30)} minutos:\n\n{enlace}\n\n"
+                    'El enlace sirve una sola vez. Si no fuiste tú, ignora este correo: tu contraseña sigue igual.\n\n'
+                    'Ferretería FERREMAS',
+                    None, [datos.get('enviar_a') or datos['email']])
+                auditar(request, 'CLAVE_RECUPERACION', 'Enlace enviado', usuario=datos['email'])
+            elif resp.status_code == 404:
+                auditar(request, 'CLAVE_RECUPERACION', 'Correo sin cuenta', usuario=correo)
+            else:
+                error = 'No se pudo enviar el enlace. Intenta de nuevo en unos minutos.'
+        except (requests.RequestException, ValueError, KeyError):
+            error = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
+        except OSError:  # El servidor de correo no respondió
+            error = 'No se pudo enviar el correo. Intenta de nuevo en unos minutos.'
+        enviado = error is None
+    return volver_al_formulario(request, 'recuperar_clave', error=error,
+                                mensaje=RESPUESTA_RECUPERAR if enviado else None)
 
 
 def restablecer_clave(request, token):

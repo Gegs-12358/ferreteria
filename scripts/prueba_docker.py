@@ -190,7 +190,7 @@ else:
     csrf = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', anonimo.get(f'{TIENDA}/recuperar-clave/').text)[1]
     r = anonimo.post(f'{TIENDA}/recuperar-clave/', data={'email': correo['cliente'], 'csrfmiddlewaretoken': csrf},
                      headers={'Referer': TIENDA})
-    if r.status_code == 429:
+    if 'Ya pediste varios enlaces' in r.text:
         print('Recuperar contraseña: se omite (ya se pidieron 5 enlaces en la última hora desde este equipo)')
     else:
         assert 'Si el correo corresponde a una cuenta' in r.text, r.text[:300]

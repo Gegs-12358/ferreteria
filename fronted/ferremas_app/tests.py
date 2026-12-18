@@ -32,7 +32,8 @@ class FrontedTests(TestCase):
         # Clave incorrecta, token firmado por otro o respuesta sin token: no hay sesión
         for firmado, estado in ((token('ADMIN'), 401), (token('ADMIN', 'otra-clave-distinta-de-mas-de-32-caracteres'), 200),
                                 ('x', 200)):
-            self.assertContains(iniciar(self.client, firmado=firmado, estado=estado, formulario={'rol': 'ADMIN'}), 'Credenciales')
+            iniciar(self.client, firmado=firmado, estado=estado, formulario={'rol': 'ADMIN'})
+            self.assertContains(self.client.get('/iniciar_sesion/'), 'Credenciales')
         self.assertNotIn('usuario_rol', self.client.session)
         self.assertEqual(self.client.get('/usuarios/crud/').status_code, 302)
         self.assertEqual(self.client.get('/sincronizar_sesion/').status_code, 404)  # La ruta vieja ya no existe
@@ -417,16 +418,16 @@ class SeguridadTests(TestCase):
     def intentar(self, correo='ana@prueba.cl', estado=401, ip='10.0.0.1', **extra):
         with patch('ferremas_app.views.requests.post') as auth:
             auth.return_value = Mock(status_code=estado, json=lambda: {'token': token('CLIENTE')})
-            resp = self.client.post('/iniciar_sesion/', {'email': correo, 'password': 'mala'}, REMOTE_ADDR=ip, **extra)
+            resp = self.client.post('/iniciar_sesion/', {'email': correo, 'password': 'mala'}, REMOTE_ADDR=ip,
+                                    follow=True, **extra)
             return resp, auth
 
     def test_cinco_fallos_bloquean_el_login_quince_minutos(self):
         from .models import RegistroAuditoria
         for _ in range(5):
-            self.assertEqual(self.intentar()[0].status_code, 200)
+            self.assertContains(self.intentar()[0], 'Credenciales inválidas')
         resp, auth = self.intentar(estado=200)  # Ni con la clave correcta
-        self.assertEqual(resp.status_code, 429)
-        self.assertContains(resp, 'Espera 15 minutos', status_code=429)
+        self.assertContains(resp, 'Espera 15 minutos')
         auth.assert_not_called()  # Ni siquiera se le pregunta a auth
         self.assertEqual(RegistroAuditoria.objects.filter(accion='LOGIN_FALLIDO').count(), 5)
         self.assertTrue(RegistroAuditoria.objects.filter(accion='LOGIN_BLOQUEADO', usuario='ana@prueba.cl').exists())
@@ -434,11 +435,18 @@ class SeguridadTests(TestCase):
     def test_el_bloqueo_es_por_ip_y_por_cuenta(self):
         for i in range(5):
             self.intentar(correo=f'otro{i}@prueba.cl', ip='10.0.0.2')  # Muchas cuentas desde una IP
-        self.assertEqual(self.intentar(correo='nueva@prueba.cl', ip='10.0.0.2')[0].status_code, 429)
+        self.assertContains(self.intentar(correo='nueva@prueba.cl', ip='10.0.0.2')[0], 'Espera 15 minutos')
         for i in range(5):
             self.intentar(correo='victima@prueba.cl', ip=f'10.0.1.{i}')  # Una cuenta desde muchas IP
-        self.assertEqual(self.intentar(correo='VICTIMA@prueba.cl ', ip='10.0.2.9')[0].status_code, 429)
-        self.assertEqual(self.intentar(correo='libre@prueba.cl', ip='10.0.3.1')[0].status_code, 200)  # Otros siguen
+        self.assertContains(self.intentar(correo='VICTIMA@prueba.cl ', ip='10.0.2.9')[0], 'Espera 15 minutos')
+        self.assertContains(self.intentar(correo='libre@prueba.cl', ip='10.0.3.1')[0], 'Credenciales')  # Otros siguen
+
+    def test_recargar_despues_de_un_error_no_reenvia_la_clave(self):
+        resp, _ = self.intentar()
+        self.assertEqual(resp.redirect_chain, [('/iniciar_sesion/', 302)])  # Queda en un GET
+        self.assertContains(resp, 'value="ana@prueba.cl"')  # El correo se mantiene, la clave no
+        self.assertNotContains(resp, 'mala')
+        self.assertNotContains(self.client.get('/iniciar_sesion/'), 'Credenciales')  # El aviso se muestra una vez
 
     def test_entrar_bien_no_cuenta_como_intento(self):
         for _ in range(8):
@@ -560,7 +568,7 @@ class RecuperarClaveTests(TestCase):
     TOKEN = 'Tk_abc-123'
 
     def pedir(self, correo='ana@prueba.cl', ip='10.0.0.1'):
-        return self.client.post('/recuperar-clave/', {'email': correo}, REMOTE_ADDR=ip)
+        return self.client.post('/recuperar-clave/', {'email': correo}, REMOTE_ADDR=ip, follow=True)
 
     def test_envia_el_enlace_por_correo_con_token_de_servicio(self, auth):
         from django.core import mail
@@ -615,7 +623,7 @@ class RecuperarClaveTests(TestCase):
         for _ in range(5):
             self.pedir()
         resp = self.pedir()
-        self.assertContains(resp, 'Ya pediste varios enlaces', status_code=429)
+        self.assertContains(resp, 'Ya pediste varios enlaces')
         self.assertEqual(auth.call_count, 5)
         self.assertEqual(self.pedir('otra@prueba.cl', ip='10.0.0.9').status_code, 200)
 
