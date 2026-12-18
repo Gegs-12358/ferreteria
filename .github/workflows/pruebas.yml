@@ -18,8 +18,8 @@ jobs:
       matrix:
         servicio: [auth, productos]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -46,8 +46,8 @@ jobs:
       PAGOS_DB_USER: postgres
       PAGOS_DB_PASSWORD: prueba
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
@@ -65,7 +65,7 @@ jobs:
       ADMIN_EMAIL: admin@prueba.cl
       ADMIN_PASSWORD: Admin.Prueba.2026
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: docker compose up -d --build --wait --wait-timeout 300
       - run: pip install requests && python scripts/prueba_docker.py
       - if: failure()

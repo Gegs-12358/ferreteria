@@ -62,6 +62,14 @@ class PagosTests(APITestCase):
         resp = self.client.post('/pagos/checkout/', {'pedido_id': 7}, format='json')
         self.assertEqual(resp.status_code, 503)
         self.assertIn('transferencia', resp.json()['error'])
+        self.assertEqual(self.patch.call_args.kwargs['json'], {'estado': 'cancelado'})
+
+    @patch('pagos_app.views.stripe.Coupon.create', return_value=SimpleNamespace(id='c1'))
+    @patch('pagos_app.views.stripe.checkout.Session.create', side_effect=stripe.InvalidRequestError('mal', None))
+    def test_si_stripe_rechaza_el_cobro_el_pedido_se_cancela(self, crear, cupon):
+        self.assertEqual(self.client.post('/pagos/checkout/', {'pedido_id': 7}, format='json').status_code, 502)
+        self.assertTrue(self.patch.call_args.args[0].endswith('/api/pedidos_cliente/7/'))
+        self.assertEqual(self.patch.call_args.kwargs['json'], {'estado': 'cancelado'})
 
     def test_no_cobra_pedidos_ajenos_ni_ya_pagados(self):
         self.get.return_value = Mock(status_code=404)

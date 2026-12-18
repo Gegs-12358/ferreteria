@@ -22,6 +22,15 @@ def leer_pedido(pedido_id, token):
     return resp.json() if resp.status_code == 200 else None
 
 
+def cancelar_pedido(pedido_id):
+    """Si el cobro no se pudo iniciar, el pedido no queda colgado como 'pago en proceso'."""
+    try:
+        requests.patch(f'{settings.PEDIDOS_URL}/api/pedidos_cliente/{pedido_id}/', json={'estado': 'cancelado'},
+                       headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=5)
+    except requests.RequestException:
+        log.warning('No se pudo cancelar el pedido %s', pedido_id)
+
+
 class CrearCheckoutStripe(APIView):
     """Crea el cobro a partir de un pedido guardado. El monto nunca viene del navegador."""
 
@@ -62,10 +71,15 @@ class CrearCheckoutStripe(APIView):
                 **extras)
         except stripe.AuthenticationError:
             log.error('Stripe rechazó la clave: revisa STRIPE_SECRET_KEY')
+            cancelar_pedido(pedido_id)
             return Response({'error': 'El pago con tarjeta no está disponible por ahora. Puedes pagar por transferencia.'},
                             status=503)
-        except (requests.RequestException, stripe.StripeError):
+        except stripe.StripeError:
             log.exception('No se pudo crear el cobro del pedido %s', pedido_id)
+            cancelar_pedido(pedido_id)
+            return Response({'error': 'No se pudo iniciar el pago. Intenta de nuevo.'}, status=502)
+        except requests.RequestException:
+            log.exception('No se pudo leer el pedido %s', pedido_id)
             return Response({'error': 'No se pudo iniciar el pago. Intenta de nuevo.'}, status=502)
         TransaccionPago.objects.create(stripe_payment_intent=sesion.id, monto=total, email_cliente=request.user.email)
         return Response({'url': sesion.url})

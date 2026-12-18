@@ -115,6 +115,15 @@ class PedidosTests(APITestCase):
             self.como(rol)
             self.assertEqual(self.cambiar(self.pedido(desde), hasta).status_code, 409, (rol, desde, hasta))
 
+    @patch('pedidos.servicios.requests.post')
+    def test_pagos_cancela_un_cobro_que_no_partio_sin_tocar_el_stock(self, post, _):
+        self.como('SERVICIO')
+        self.assertEqual(self.cambiar(self.pedido('pago_en_proceso'), 'cancelado').status_code, 200)
+        self.assertEqual(self.cambiar(self.pedido('pagado'), 'cancelado').status_code, 409)  # Un pago real no se cancela
+        self.como('CLIENTE')
+        self.assertEqual(self.cambiar(self.pedido('pago_en_proceso'), 'cancelado').status_code, 403)
+        post.assert_not_called()
+
     @patch('pedidos.servicios.requests.post', return_value=Mock(status_code=409))
     def test_pago_confirmado_sin_stock_queda_anotado(self, post, _):
         p = self.pedido('pago_en_proceso')

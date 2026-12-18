@@ -21,8 +21,8 @@ TRANSICIONES = {
     },
     'BODEGUERO': {('aprobado', 'preparacion'), ('preparacion', 'entregado_a_vendedor')},
     'CONTADOR': {('pendiente_pago', 'aprobado'), ('despachado', 'entregado')},
-    # Solo el servicio de pagos, después de confirmar con Stripe
-    'SERVICIO': {('pago_en_proceso', 'pagado')},
+    # Solo el servicio de pagos: pagado tras confirmar con Stripe, cancelado si el cobro no se pudo iniciar
+    'SERVICIO': {('pago_en_proceso', 'pagado'), ('pago_en_proceso', 'cancelado')},
 }
 
 # Al recibir el pago se descuenta el stock: Stripe confirmado o transferencia revisada por el contador
