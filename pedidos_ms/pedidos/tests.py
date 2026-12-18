@@ -2,10 +2,11 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 import jwt
+import requests
 from django.conf import settings
 from rest_framework.test import APITestCase
 
-from .models import PedidoCliente
+from .models import Pedido, PedidoCliente
 
 CATALOGO = {
     '1': {'id': 1, 'nombre': 'Taladro', 'precio': 50000, 'precioOferta': None, 'stock': 10},
@@ -140,3 +141,82 @@ class PedidosTests(APITestCase):
         p.refresh_from_db()
         self.assertEqual(p.datos_pago['stock_sin_descontar'], ['1'])
         self.assertEqual(post.call_count, 1)
+
+
+@patch('pedidos.servicios.requests.get', side_effect=catalogo_falso)
+class SucursalesYDetalleTests(APITestCase):
+    """Pedidos entre sucursales, detalle de un pedido y casos de error del catálogo."""
+
+    def como(self, rol, **kwargs):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token(rol, **kwargs)}')
+
+    def test_pedidos_entre_sucursales_solo_los_crea_el_bodeguero(self, _):
+        datos = {'sucursal_origen': 'Santiago', 'sucursal_destino': 'Viña', 'productos': [{'codigo': 'FER-1', 'cantidad': 2}],
+                 'observaciones': 'Urgente', 'estado': 'entregado'}
+        self.como('VENDEDOR')
+        self.assertEqual(self.client.post('/pedidos/', datos, format='json').status_code, 403)
+        self.como('BODEGUERO')
+        resp = self.client.post('/pedidos/', datos, format='json')
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.json()['estado'], 'pendiente')  # El estado que manda el navegador se ignora
+        self.assertEqual(self.client.post('/pedidos/', {'sucursal_origen': 'X'}, format='json').status_code, 400)
+        for rol, codigo in (('VENDEDOR', 200), ('ADMIN', 200), ('CLIENTE', 403)):
+            self.como(rol)
+            self.assertEqual(self.client.get('/pedidos/').status_code, codigo, rol)
+        self.como('ADMIN')
+        self.assertEqual(len(self.client.get('/pedidos/').json()), 1)
+        self.assertIn('Santiago a Viña', str(Pedido.objects.get()))
+
+    def test_detalle_y_lista_completa_para_el_personal(self, _):
+        p = PedidoCliente.objects.create(usuario='ana@prueba.cl', total=1000, direccion='x', tipo_pago='webpay',
+                                         productos=[], estado='pagado')
+        self.assertIn('ana@prueba.cl', str(p))
+        for rol, email in (('CLIENTE', 'ana@prueba.cl'), ('VENDEDOR', 'v@prueba.cl'), ('SERVICIO', 'servicio')):
+            self.como(rol, email=email)
+            self.assertEqual(self.client.get(f'/api/pedidos_cliente/{p.id}/').json()['id'], p.id, rol)
+        self.como('CONTADOR')
+        todos = self.client.get('/api/pedidos_todos/').json()
+        self.assertEqual((len(todos['pedidos_clientes']), todos['pedidos_sucursales']), (1, []))
+
+    def test_cambio_de_estado_sin_estado_o_con_rol_desconocido(self, _):
+        p = PedidoCliente.objects.create(usuario='ana@prueba.cl', total=1000, direccion='x', tipo_pago='webpay',
+                                         productos=[], estado='pagado')
+        self.como('VENDEDOR')
+        self.assertEqual(self.client.patch(f'/api/pedidos_cliente/{p.id}/', {}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(f'/api/pedidos_cliente/{p.id}/', {'estado': 5}, format='json').status_code, 400)
+        self.como('INVENTADO')
+        self.assertEqual(self.client.patch(f'/api/pedidos_cliente/{p.id}/', {'estado': 'aprobado'},
+                                           format='json').status_code, 403)
+
+    @patch('pedidos.servicios.requests.post', return_value=Mock(status_code=200))
+    def test_pagos_guarda_los_datos_del_cobro(self, post, _):
+        p = PedidoCliente.objects.create(usuario='ana@prueba.cl', total=1000, direccion='x', tipo_pago='webpay',
+                                         productos=[{'codigo': '1', 'cantidad': 1}], estado='pago_en_proceso')
+        self.como('SERVICIO')
+        resp = self.client.patch(f'/api/pedidos_cliente/{p.id}/', {'estado': 'pagado',
+                                                                   'datos_pago': {'webpay_token': 'tk'}}, format='json')
+        self.assertEqual(resp.status_code, 200)
+        p.refresh_from_db()
+        self.assertEqual(p.datos_pago, {'webpay_token': 'tk'})
+
+    @patch('pedidos.servicios.requests.post', side_effect=requests.ConnectionError)
+    def test_si_productos_no_responde_al_descontar_queda_anotado(self, post, _):
+        p = PedidoCliente.objects.create(usuario='ana@prueba.cl', total=1000, direccion='x', tipo_pago='webpay',
+                                         productos=[{'codigo': '1', 'cantidad': 1}], estado='pago_en_proceso')
+        self.como('SERVICIO')
+        self.assertEqual(self.client.patch(f'/api/pedidos_cliente/{p.id}/', {'estado': 'pagado'},
+                                           format='json').status_code, 200)
+        p.refresh_from_db()
+        self.assertEqual(p.datos_pago['stock_sin_descontar'], ['1'])
+
+    def test_si_el_catalogo_falla_no_se_crea_el_pedido(self, get):
+        self.como('CLIENTE')
+        caido = Mock(side_effect=requests.ConnectionError)
+        error_500 = Mock(return_value=Mock(status_code=500, raise_for_status=Mock(side_effect=requests.HTTPError)))
+        for falla in (caido, error_500):
+            get.side_effect = falla
+            resp = self.client.post('/api/pedidos_cliente/', {'carrito': [{'id': 1, 'cantidad': 1}],
+                                                              'tipo_pago': 'webpay'}, format='json')
+            self.assertEqual(resp.status_code, 400)
+            self.assertIn('catálogo', resp.json()['error'])
+        self.assertFalse(PedidoCliente.objects.exists())

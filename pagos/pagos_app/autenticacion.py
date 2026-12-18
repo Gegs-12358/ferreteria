@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 from django.conf import settings
-from rest_framework import authentication, exceptions, permissions
+from rest_framework import authentication, exceptions
 
 
 class UsuarioToken:
@@ -30,14 +30,6 @@ class JWTAuthentication(authentication.BaseAuthentication):
 
     def authenticate_header(self, request):
         return 'Bearer'
-
-
-def rol_permitido(*roles):
-    """Permiso de DRF que deja pasar solo a los roles indicados."""
-    class RolPermitido(permissions.BasePermission):
-        def has_permission(self, request, view):
-            return getattr(request.user, 'rol', None) in roles
-    return RolPermitido
 
 
 def token_de_servicio():

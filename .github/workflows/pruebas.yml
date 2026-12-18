@@ -24,7 +24,7 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-      - run: mvn -B test
+      - run: mvn -B verify  # Pruebas + mínimo de cobertura de JaCoCo
         working-directory: ${{ matrix.servicio }}
       - name: Cobertura
         working-directory: ${{ matrix.servicio }}

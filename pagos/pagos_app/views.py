@@ -4,11 +4,9 @@ import os
 import requests
 import stripe
 from django.conf import settings
-from django.http import JsonResponse
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
-
-from rest_framework.permissions import AllowAny
 
 from . import webpay
 from .autenticacion import token_de_servicio
@@ -262,7 +260,3 @@ class WebhookStripe(APIView):
             log.exception('No se pudo procesar el aviso %s del pedido %s', tipo, pedido_id)
             return Response({'error': 'Reintentar'}, status=500)
         return Response({'ok': True})
-
-
-def test_url(request):
-    return JsonResponse({'ok': True})

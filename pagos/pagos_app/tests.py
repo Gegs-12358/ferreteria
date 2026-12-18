@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import jwt
+import requests
 import stripe
 from django.conf import settings
 from django.test import override_settings
@@ -321,3 +322,72 @@ class WebpayTests(APITestCase):
         for orden in ('FERREMAS-7', 'FERREMAS-8', 'OTRA-7', 'FERREMAS-x', None):
             self.assertEqual(self.client.post('/pagos/webpay/anular/', {'orden': orden}, format='json').status_code, 404)
         self.patch.assert_not_called()
+
+
+class ErroresDePagosTests(APITestCase):
+    """Datos que faltan, tokens falsos y servicios que no responden: nunca un error 500 ni un cobro a medias."""
+
+    def setUp(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token()}')
+        for nombre in ('get', 'patch'):
+            p = patch(f'pagos_app.views.requests.{nombre}')
+            setattr(self, nombre, p.start())
+            self.addCleanup(p.stop)
+        self.get.return_value = Mock(status_code=200, json=lambda: pedido())
+        self.patch.return_value = Mock(status_code=200)
+
+    def test_token_falso(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer no-es-un-token')
+        self.assertEqual(self.client.post('/pagos/checkout/', {'pedido_id': 7}).status_code, 401)
+
+    def test_faltan_datos(self):
+        for cuerpo in ({}, {'pedido_id': 'siete'}):
+            self.assertEqual(self.client.post('/pagos/checkout/', cuerpo, format='json').status_code, 400)
+            self.assertEqual(self.client.post('/pagos/webpay/iniciar/', cuerpo, format='json').status_code, 400)
+        for sesion_id in (None, 'otra-cosa', 5):
+            self.assertEqual(self.client.post('/pagos/confirmar/', {'session_id': sesion_id}, format='json').status_code,
+                             400)
+        self.get.assert_not_called()
+
+    def test_si_pedidos_no_responde(self):
+        self.get.side_effect = requests.ConnectionError
+        self.assertEqual(self.client.post('/pagos/checkout/', {'pedido_id': 7}, format='json').status_code, 502)
+        self.assertEqual(self.client.post('/pagos/webpay/iniciar/', {'pedido_id': 7}, format='json').status_code, 502)
+        self.assertFalse(TransaccionPago.objects.exists())
+
+    def test_si_stripe_no_responde_al_confirmar(self):
+        with patch('pagos_app.views.stripe.checkout.Session.retrieve', side_effect=stripe.APIConnectionError('caído')):
+            self.assertEqual(self.client.post('/pagos/confirmar/', {'session_id': 'cs_1'}, format='json').status_code,
+                             502)
+
+    def test_si_pedidos_falla_al_marcar_pagado_se_puede_reintentar(self):
+        self.patch.return_value = Mock(status_code=500, raise_for_status=Mock(side_effect=requests.HTTPError))
+        with patch('pagos_app.views.stripe.checkout.Session.retrieve', return_value=sesion()):
+            self.assertEqual(self.client.post('/pagos/confirmar/', {'session_id': 'cs_1'}, format='json').status_code,
+                             502)
+
+    @patch('pagos_app.views.stripe.checkout.Session.create', side_effect=stripe.AuthenticationError('sin clave'))
+    def test_si_no_se_puede_cancelar_el_pedido_igual_responde(self, _):
+        self.patch.side_effect = requests.ConnectionError
+        self.assertEqual(self.client.post('/pagos/checkout/', {'pedido_id': 7}, format='json').status_code, 503)
+
+    @patch('pagos_app.webpay.requests.request')
+    def test_respuestas_raras_de_webpay(self, tbk):
+        self.get.return_value = Mock(status_code=200, json=lambda: pedido_webpay())
+        tbk.return_value = Mock(status_code=200, json=Mock(side_effect=ValueError))  # No es JSON
+        self.assertEqual(self.client.post('/pagos/webpay/iniciar/', {'pedido_id': 7}, format='json').status_code, 502)
+        tbk.return_value = respuesta_tbk(url='https://webpay3gint.transbank.cl/x')  # Sin token
+        self.assertEqual(self.client.post('/pagos/webpay/iniciar/', {'pedido_id': 7}, format='json').status_code, 502)
+        self.assertFalse(TransaccionPago.objects.exists())
+
+
+@override_settings(STRIPE_WEBHOOK_SECRET='whsec_prueba')
+class WebhookAjenoTests(APITestCase):
+    def test_un_cobro_que_no_es_de_ferremas_se_ignora(self):
+        evento = {'type': 'checkout.session.completed', 'data': {'object': {'id': 'cs_1', 'metadata': {'otro': 'x'}}}}
+        with patch('pagos_app.views.stripe.Webhook.construct_event', return_value=evento), \
+                patch('pagos_app.views.requests.get') as get:
+            resp = self.client.post('/pagos/webhook/', b'{}', content_type='application/json',
+                                    HTTP_STRIPE_SIGNATURE='t=1,v1=x')
+        self.assertEqual(resp.status_code, 200)
+        get.assert_not_called()
