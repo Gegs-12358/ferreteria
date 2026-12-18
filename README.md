@@ -83,7 +83,44 @@ pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mi
 
 ## Pruebas
 
-`mvn test` en `auth` y `productos` (usan una base en memoria). `python manage.py test` en `pedidos_ms`, `pagos` y `fronted`. GitHub Actions las corre en cada cambio.
+Hay **153 pruebas automáticas**. Usan bases temporales y servicios simulados, así que no tocan los datos del sistema ni cobran nada de verdad. GitHub Actions las corre en cada cambio, y además levanta todo con Docker y recorre una compra completa (`scripts/prueba_docker.py`).
+
+| Servicio | Pruebas | Cobertura de líneas | Cómo correrlas |
+| --- | ---: | ---: | --- |
+| `fronted` (tienda) | 87 | 99,7 % | `python manage.py test` |
+| `pedidos_ms` | 12 | 92,2 % | `python manage.py test` |
+| `pagos` | 26 | 90,7 % | `python manage.py test` |
+| `auth` | 21 | ver abajo | `mvn test` |
+| `productos` | 7 | ver abajo | `mvn test` |
+
+Cobertura medida el 18/12/2026 con `coverage.py` (Python) y JaCoCo (Java), sin contar migraciones ni la configuración. Cada servicio en Python tiene un mínimo en su `.coveragerc` (95 % la tienda, 90 % pedidos y pagos): si una prueba nueva deja código sin probar y la cobertura baja de ese mínimo, GitHub Actions falla. El resumen de cada corrida muestra el porcentaje de los cinco servicios.
+
+Para medirla en tu equipo, con los contenedores levantados:
+
+```bash
+./scripts/cobertura.sh
+```
+
+La primera vez demora unos minutos porque Maven descarga sus librerías.
+
+Las pruebas de la tienda están en `fronted/ferremas_app/tests/`, en una carpeta por tema. Para correr solo un tema o un archivo:
+
+```bash
+docker compose exec fronted python manage.py test ferremas_app.tests.cuentas
+docker compose exec fronted python manage.py test ferremas_app.tests.cuentas.tests_recuperar_clave
+```
+
+| Carpeta | Qué se verifica | Archivos |
+| --- | --- | --- |
+| `cuentas` | Inicio de sesión (el rol sale del token firmado y el token nunca llega al navegador), registro, cambio obligatorio de la clave inicial, recuperar la contraseña por correo (enlace de un solo uso, misma respuesta exista o no la cuenta, correo personal del personal) y bloqueo tras 5 intentos fallidos por cuenta y por IP. | `tests_sesion`, `tests_registro`, `tests_cambio_clave`, `tests_recuperar_clave`, `tests_limite_intentos` |
+| `compras` | Checkout sin precios del navegador, boleta, pedidos entre sucursales, Webpay (pago aprobado, rechazado, anulado), qué pedidos ve cada rol y cada cambio de estado que pide el personal. | `tests_pedidos`, `tests_webpay`, `tests_estados` |
+| `inventario` | El puente hacia productos y usuarios: catálogo público, permisos por rol, imágenes, servicio caído o token vencido. | `tests_puente` |
+| `atencion` | Formulario de contacto, mensajes para vendedores, stock en bodega y menú según el rol. | `tests_contacto_y_bodega` |
+| `seguridad` | Auditoría sin contraseñas y solo para el admin, cabeceras y cookies seguras, HTTPS desde el `.env`, DEBUG apagado, páginas de error propias. | `tests_auditoria`, `tests_configuracion` |
+| `tienda` | Cada categoría del catálogo y las páginas públicas; páginas del personal según el rol. | `tests_paginas` |
+| `sistema` | Qué ve el usuario cuando un servicio no responde, y entradas raras que no deben romper nada. | `tests_servicios_caidos` |
+
+Muchas pruebas recorren una tabla de casos (todas las categorías, todos los roles, todos los cambios de estado). Cada caso se revisa por separado con `subTest`, y si uno falla el informe dice cuál.
 
 ## Cómo levantarlo con Docker (recomendado)
 

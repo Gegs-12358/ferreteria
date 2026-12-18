@@ -9,3 +9,7 @@ target/
 .vscode/
 *.log
 staticfiles/
+.coverage
+.coverage.*
+htmlcov/
+.ruff_cache/

@@ -26,6 +26,12 @@ jobs:
           cache: maven
       - run: mvn -B test
         working-directory: ${{ matrix.servicio }}
+      - name: Cobertura
+        working-directory: ${{ matrix.servicio }}
+        # jacoco.csv: columnas 8 y 9 = líneas sin cubrir y cubiertas
+        run: |
+          awk -F, 'NR>1 {m+=$8; c+=$9} END {printf "### ${{ matrix.servicio }}: %.1f %% de las líneas\n", 100*c/(m+c)}' \
+            target/site/jacoco/jacoco.csv | tee -a "$GITHUB_STEP_SUMMARY"
 
   django:
     runs-on: ubuntu-latest
@@ -50,10 +56,15 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt coverage==7.18.0
         working-directory: ${{ matrix.servicio }}
-      - run: python manage.py test
+      - run: coverage run manage.py test
         working-directory: ${{ matrix.servicio }}
+      - name: Cobertura (falla si baja del mínimo de .coveragerc)
+        working-directory: ${{ matrix.servicio }}
+        run: |
+          echo "### ${{ matrix.servicio }}: $(coverage report --format=total --precision=1) % de las líneas" >> "$GITHUB_STEP_SUMMARY"
+          coverage report
 
   docker:
     # Levanta los cinco servicios con docker compose y recorre una compra completa
