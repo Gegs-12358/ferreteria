@@ -171,6 +171,13 @@
               </a>
             </li>
             {% endif %}
+            {% if rol == 'ADMIN' or rol == 'CONTADOR' %}
+            <li class="nav-item mx-2">
+              <a class="nav-link" href="{% url 'reportes' %}">
+                <i class="fas fa-chart-bar me-1"></i> Reportes
+              </a>
+            </li>
+            {% endif %}
             {% if rol == 'ADMIN' %}
             <li class="nav-item mx-2">
               <a class="nav-link" href="{% url 'auditoria' %}">

@@ -38,6 +38,7 @@ class RegistroAuditoria(models.Model):
         ('PEDIDO_ESTADO', 'Cambio de estado de pedido'),
         ('PAGO', 'Pago'),
         ('MENSAJE_RESPONDIDO', 'Mensaje de cliente respondido'),
+        ('REPORTE_DESCARGADO', 'Reporte de ventas descargado'),
     ]
     fecha = models.DateTimeField(auto_now_add=True, db_index=True)
     accion = models.CharField(max_length=30, choices=ACCIONES, db_index=True)

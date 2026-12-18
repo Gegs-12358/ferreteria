@@ -33,6 +33,7 @@ Plataforma de e-commerce para una distribuidora de ferretería y construcción, 
 - **Contacto con un vendedor:** el cliente deja su consulta y los vendedores la ven y la marcan como respondida.
 - **Productos en bodega:** vendedores y bodegueros consultan el stock, con búsqueda y alerta de stock bajo.
 - **Descuento automático de stock** al realizar una compra.
+- **Reportes de ventas** para el administrador y el contador: total vendido, ticket promedio, ventas por mes y por medio de pago, productos más vendidos, pedidos por estado y productos con poco stock, filtrados por fechas y descargables en CSV (Excel). Solo cuenta como venta lo que ya se pagó.
 
 ## Flujo de estados de un pedido
 

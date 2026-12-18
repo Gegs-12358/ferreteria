@@ -1,0 +1,124 @@
+{% extends 'base.html' %}
+{% load formato %}
+{% block title %}Reportes - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<style>
+  .barra { height: 0.9rem; background: var(--bs-primary); border-radius: 0.25rem; min-width: 2px; }
+  .indicador { font-size: 1.8rem; font-weight: 700; }
+</style>
+<section class="container my-5">
+  <h2 class="text-center mb-2 display-6 fw-bold text-primary">Reportes de ventas</h2>
+  <p class="text-center text-muted mb-4">
+    Cuenta como venta solo lo que ya se pagó (o la transferencia que confirmó el contador). Fechas en hora de Chile.
+  </p>
+
+  <form method="get" class="row g-2 mb-4 justify-content-center align-items-end">
+    <div class="col-auto">
+      <label for="desde" class="form-label small mb-1">Desde</label>
+      <input type="date" id="desde" name="desde" value="{{ filtros.desde }}" class="form-control">
+    </div>
+    <div class="col-auto">
+      <label for="hasta" class="form-label small mb-1">Hasta</label>
+      <input type="date" id="hasta" name="hasta" value="{{ filtros.hasta }}" class="form-control">
+    </div>
+    <div class="col-auto"><button class="btn btn-primary">Ver</button></div>
+    <div class="col-auto"><a class="btn btn-outline-secondary" href="{% url 'reportes' %}">Todo</a></div>
+    {% if ventas %}
+    <div class="col-auto">
+      <a class="btn btn-success" href="?desde={{ filtros.desde|urlencode }}&hasta={{ filtros.hasta|urlencode }}&formato=csv">
+        <i class="fas fa-file-csv me-1"></i> Descargar CSV
+      </a>
+    </div>
+    {% endif %}
+  </form>
+
+  {% if error %}
+  <div class="alert alert-danger text-center">{{ error }}</div>
+  {% else %}
+  <div class="row g-3 mb-4 text-center">
+    <div class="col-md-4"><div class="card shadow-sm p-3">
+      <div class="text-muted small">Ventas</div><div class="indicador">{{ ventas.pedidos|miles }}</div>
+    </div></div>
+    <div class="col-md-4"><div class="card shadow-sm p-3">
+      <div class="text-muted small">Total vendido</div><div class="indicador">${{ ventas.total|miles }}</div>
+    </div></div>
+    <div class="col-md-4"><div class="card shadow-sm p-3">
+      <div class="text-muted small">Ticket promedio</div><div class="indicador">${{ ventas.ticket_promedio|miles }}</div>
+    </div></div>
+  </div>
+  {% if ventas.stock_sin_descontar %}
+  <div class="alert alert-warning">
+    {{ ventas.stock_sin_descontar }} pedido{{ ventas.stock_sin_descontar|pluralize }} pagado{{ ventas.stock_sin_descontar|pluralize }}
+    no pudo descontar stock (el producto se agotó o el servicio no respondió). Revisa el inventario.
+  </div>
+  {% endif %}
+
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <h5 class="fw-bold">Ventas por mes</h5>
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Mes</th><th class="text-end">Pedidos</th><th class="text-end">Total</th><th class="w-50"></th></tr></thead>
+        <tbody>
+          {% for m in por_mes %}
+          <tr><td>{{ m.mes }}</td><td class="text-end">{{ m.pedidos }}</td><td class="text-end">${{ m.total|miles }}</td>
+              <td><div class="barra" style="width: {{ m.ancho }}%"></div></td></tr>
+          {% empty %}<tr><td colspan="4" class="text-muted">Sin ventas en el período.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="col-lg-6">
+      <h5 class="fw-bold">Medio de pago</h5>
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Medio</th><th class="text-end">Pedidos</th><th class="text-end">Total</th><th class="w-50"></th></tr></thead>
+        <tbody>
+          {% for p in por_medio_de_pago %}
+          <tr><td class="text-capitalize">{{ p.tipo_pago }}</td><td class="text-end">{{ p.pedidos }}</td>
+              <td class="text-end">${{ p.total|miles }}</td><td><div class="barra" style="width: {{ p.ancho }}%"></div></td></tr>
+          {% empty %}<tr><td colspan="4" class="text-muted">Sin ventas en el período.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="col-lg-6">
+      <h5 class="fw-bold">Productos más vendidos</h5>
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Producto</th><th class="text-end">Unidades</th><th class="text-end">Total</th><th class="w-25"></th></tr></thead>
+        <tbody>
+          {% for p in mas_vendidos %}
+          <tr><td>{{ p.nombre|default:p.codigo }}</td><td class="text-end">{{ p.unidades }}</td>
+              <td class="text-end">${{ p.total|miles }}</td><td><div class="barra" style="width: {{ p.ancho }}%"></div></td></tr>
+          {% empty %}<tr><td colspan="4" class="text-muted">Sin ventas en el período.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="col-lg-6">
+      <h5 class="fw-bold">Pedidos por estado</h5>
+      <p class="small text-muted mb-1">Todos los pedidos del período, vendidos o no.</p>
+      <table class="table table-sm align-middle">
+        <tbody>
+          {% for e in por_estado %}
+          <tr><td>{{ e.nombre }}</td><td class="text-end">{{ e.pedidos }}</td>
+              <td class="w-50"><div class="barra bg-secondary" style="width: {{ e.ancho }}%"></div></td></tr>
+          {% empty %}<tr><td class="text-muted">No hay pedidos en el período.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="col-12">
+      <h5 class="fw-bold">Productos con poco stock (≤ {{ stock_bajo_limite }})</h5>
+      {% if stock_bajo is None %}
+      <div class="alert alert-warning">No se pudo consultar el catálogo.</div>
+      {% else %}
+      <table class="table table-sm align-middle">
+        <tbody>
+          {% for p in stock_bajo %}
+          <tr{% if p.stock == 0 %} class="table-danger"{% endif %}><td>{{ p.nombre }}</td>
+              <td class="text-end">{% if p.stock == 0 %}Agotado{% else %}{{ p.stock }}{% endif %}</td></tr>
+          {% empty %}<tr><td class="text-muted">Todos los productos tienen stock suficiente.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

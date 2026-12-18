@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from unittest.mock import Mock, patch
 
 import jwt
@@ -220,3 +221,67 @@ class SucursalesYDetalleTests(APITestCase):
             self.assertEqual(resp.status_code, 400)
             self.assertIn('catálogo', resp.json()['error'])
         self.assertFalse(PedidoCliente.objects.exists())
+
+
+class ReportesTests(APITestCase):
+    """Solo cuenta como venta lo que ya se pagó; el período usa la hora de Chile."""
+
+    def como(self, rol):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token(rol)}')
+
+    def crear(self, estado, total, tipo_pago, productos, fecha):
+        p = PedidoCliente.objects.create(usuario='ana@prueba.cl', total=total, direccion='x', tipo_pago=tipo_pago,
+                                         estado=estado, productos=productos)
+        PedidoCliente.objects.filter(id=p.id).update(fecha=fecha)  # auto_now_add no deja fijar la fecha al crear
+        return p
+
+    def setUp(self):
+        chile = ZoneInfo('America/Santiago')
+        taladro = {'codigo': '1', 'nombre': 'Taladro', 'cantidad': 1, 'precio_unitario': 50000}
+        martillo = {'codigo': '2', 'nombre': 'Martillo', 'cantidad': 3, 'precio_unitario': 9990}
+        self.crear('entregado', 79970, 'webpay', [taladro, martillo], datetime(2026, 11, 20, 12, 0, tzinfo=chile))
+        self.crear('pagado', 29970, 'transferencia', [martillo], datetime(2026, 12, 1, 23, 30, tzinfo=chile))
+        self.crear('pago_en_proceso', 50000, 'webpay', [taladro], datetime(2026, 12, 2, 10, 0, tzinfo=chile))
+        self.crear('cancelado', 50000, 'stripe', [taladro], datetime(2026, 12, 3, 10, 0, tzinfo=chile))
+        p = self.crear('aprobado', 50000, 'webpay', [taladro], datetime(2026, 12, 31, 22, 0, tzinfo=chile))
+        p.datos_pago = {'stock_sin_descontar': ['1']}
+        p.save()
+
+    def test_solo_admin_y_contador(self):
+        for rol, codigo in (('ADMIN', 200), ('CONTADOR', 200), ('VENDEDOR', 403), ('BODEGUERO', 403), ('CLIENTE', 403)):
+            self.como(rol)
+            self.assertEqual(self.client.get('/api/reportes/').status_code, codigo, rol)
+        self.client.credentials()
+        self.assertEqual(self.client.get('/api/reportes/').status_code, 401)
+
+    def test_resumen_completo(self):
+        self.como('ADMIN')
+        datos = self.client.get('/api/reportes/').json()
+        self.assertEqual(datos['ventas'], {'pedidos': 3, 'total': 159940, 'ticket_promedio': 53313,
+                                           'stock_sin_descontar': 1})
+        self.assertEqual({e['estado']: e['pedidos'] for e in datos['por_estado']},
+                         {'entregado': 1, 'pagado': 1, 'pago_en_proceso': 1, 'cancelado': 1, 'aprobado': 1})
+        # 1 de diciembre a las 23:30 en Chile ya es 2 de diciembre en UTC, pero se cuenta en diciembre igual
+        self.assertEqual(datos['por_mes'], [{'mes': '2026-11', 'pedidos': 1, 'total': 79970},
+                                            {'mes': '2026-12', 'pedidos': 2, 'total': 79970}])
+        self.assertEqual(datos['por_medio_de_pago'], [{'tipo_pago': 'webpay', 'pedidos': 2, 'total': 129970},
+                                                      {'tipo_pago': 'transferencia', 'pedidos': 1, 'total': 29970}])
+        self.assertEqual(datos['mas_vendidos'], [
+            {'codigo': '2', 'nombre': 'Martillo', 'unidades': 6, 'total': 59940},
+            {'codigo': '1', 'nombre': 'Taladro', 'unidades': 2, 'total': 100000}])
+
+    def test_filtra_por_fechas_en_hora_de_chile(self):
+        self.como('CONTADOR')
+        datos = self.client.get('/api/reportes/', {'desde': '2026-12-01', 'hasta': '2026-12-01'}).json()
+        self.assertEqual((datos['desde'], datos['hasta'], datos['ventas']['pedidos']), ('2026-12-01', '2026-12-01', 1))
+        self.assertEqual(self.client.get('/api/reportes/', {'desde': '2026-12-02'}).json()['ventas']['pedidos'], 1)
+        self.assertEqual(self.client.get('/api/reportes/', {'hasta': '2026-11-30'}).json()['ventas']['total'], 79970)
+        vacio = self.client.get('/api/reportes/', {'desde': '2027-01-01'}).json()
+        self.assertEqual((vacio['ventas']['ticket_promedio'], vacio['mas_vendidos']), (0, []))
+
+    def test_fechas_invalidas(self):
+        self.como('ADMIN')
+        for filtro in ({'desde': '01-12-2026'}, {'hasta': 'ayer'}, {'desde': '2026-12-31', 'hasta': '2026-12-01'}):
+            resp = self.client.get('/api/reportes/', filtro)
+            self.assertEqual(resp.status_code, 400, filtro)
+            self.assertIn('error', resp.json())

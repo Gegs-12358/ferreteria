@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 
 from .autenticacion import rol_permitido
 from .models import Pedido, PedidoCliente
+from .reportes import FechaInvalida, leer_fecha, resumen
 from .serializers import PedidoClienteSerializer, PedidoSerializer
 from .servicios import (CONFIRMAN_PAGO, ESTADO_INICIAL, TRANSICIONES, ErrorPedido,
                         calcular_pedido, descontar_stock)
@@ -99,3 +100,17 @@ class TodosPedidosView(APIView):
             'pedidos_clientes': PedidoClienteSerializer(PedidoCliente.objects.order_by('-fecha'), many=True).data,
             'pedidos_sucursales': PedidoSerializer(Pedido.objects.order_by('-fecha'), many=True).data,
         })
+
+
+class ReportesView(APIView):
+    """Ventas del período para el administrador y el contador. ?desde=AAAA-MM-DD&hasta=AAAA-MM-DD (opcionales)."""
+    permission_classes = [rol_permitido('ADMIN', 'CONTADOR')]
+
+    def get(self, request):
+        try:
+            desde, hasta = leer_fecha(request.query_params.get('desde')), leer_fecha(request.query_params.get('hasta'))
+        except FechaInvalida as e:
+            return Response({'error': str(e)}, status=400)
+        if desde and hasta and desde > hasta:
+            return Response({'error': 'La fecha "desde" es posterior a "hasta"'}, status=400)
+        return Response(resumen(desde, hasta))

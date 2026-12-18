@@ -180,6 +180,12 @@ creados['productos'].append(r.json()['id'])
 assert f'Taladro {corrida}' in requests.get(f'{TIENDA}/api/productos/', timeout=10).text
 assert cliente.post(f'{TIENDA}/api/productos/', files={'nombre': (None, 'x')}).status_code == 403
 print('Inventario por la tienda, con permisos por rol: OK')
+reporte = admin_tienda.get(f'{TIENDA}/reportes/')
+assert 'Reportes de ventas' in reporte.text and 'No se pudo obtener' not in reporte.text, 'El admin no ve los reportes'
+assert cliente.get(f'{TIENDA}/reportes/', allow_redirects=False).status_code == 302, 'Un cliente no debería ver reportes'
+csv = admin_tienda.get(f'{TIENDA}/reportes/', params={'formato': 'csv'})
+assert csv.headers.get('Content-Type', '').startswith('text/csv') and 'Martillo de prueba' in csv.text, csv.text[:200]
+print('Reportes de ventas para el admin (con descarga CSV): OK')
 
 # Recuperar la contraseña: sin SMTP en el .env, el correo queda en los logs de la tienda
 assert requests.post(f'{AUTH}/api/auth/recuperar', json={'email': correo['cliente']}, timeout=10).status_code == 403

@@ -1,3 +1,4 @@
+import csv
 import json
 from urllib.parse import urlencode
 
@@ -787,3 +788,82 @@ def auditoria(request):
     pagina = Paginator(registros, 50).get_page(request.GET.get('pagina'))
     return render(request, 'HTML/admin/auditoria.html', {
         'pagina': pagina, 'acciones': RegistroAuditoria.ACCIONES, 'accion': accion, 'buscar': buscar})
+
+
+# REPORTES (administrador y contador)
+ROLES_REPORTES = ('ADMIN', 'CONTADOR')
+STOCK_BAJO = 5
+NOMBRES_ESTADO = {
+    'pendiente_pago': 'Esperando transferencia', 'pago_en_proceso': 'Pago en proceso', 'pagado': 'Pagado',
+    'aprobado': 'Aprobado', 'preparacion': 'En preparación', 'entregado_a_vendedor': 'Listo para despacho',
+    'despachado': 'Despachado', 'entregado': 'Entregado', 'rechazado': 'Rechazado', 'cancelado': 'Cancelado',
+}
+
+
+def con_barras(filas, campo):
+    """Agrega 'ancho' (0 a 100) para dibujar una barra proporcional al mayor valor."""
+    mayor = max((f[campo] for f in filas), default=0) or 1
+    return [{**f, 'ancho': round(100 * f[campo] / mayor)} for f in filas]
+
+
+def reporte_csv(datos):
+    respuesta = HttpResponse(content_type='text/csv; charset=utf-8')
+    nombre = f"reporte-ferremas-{datos.get('desde') or 'inicio'}-a-{datos.get('hasta') or 'hoy'}.csv"
+    respuesta['Content-Disposition'] = f'attachment; filename="{nombre}"'
+    respuesta.write('\ufeff')  # Excel reconoce las tildes
+    hoja = csv.writer(respuesta, delimiter=';')
+    ventas = datos['ventas']
+    hoja.writerows([['Resumen'], ['Ventas', ventas['pedidos']], ['Total CLP', ventas['total']],
+                    ['Ticket promedio CLP', ventas['ticket_promedio']], [], ['Mes', 'Pedidos', 'Total CLP']])
+    hoja.writerows([m['mes'], m['pedidos'], m['total']] for m in datos['por_mes'])
+    hoja.writerows([[], ['Medio de pago', 'Pedidos', 'Total CLP']])
+    hoja.writerows([p['tipo_pago'], p['pedidos'], p['total']] for p in datos['por_medio_de_pago'])
+    hoja.writerows([[], ['Código', 'Producto', 'Unidades', 'Total CLP']])
+    hoja.writerows([p['codigo'], p['nombre'], p['unidades'], p['total']] for p in datos['mas_vendidos'])
+    hoja.writerows([[], ['Estado', 'Pedidos']])
+    hoja.writerows([NOMBRES_ESTADO.get(e['estado'], e['estado']), e['pedidos']] for e in datos['por_estado'])
+    return respuesta
+
+
+def productos_con_poco_stock():
+    try:
+        resp = requests.get(f'{settings.PRODUCTOS_URL}/productos', timeout=10)
+        productos = resp.json() if resp.status_code == 200 else []
+    except (requests.RequestException, ValueError):
+        return None
+    if not isinstance(productos, list):
+        return None
+    bajos = [{'id': p.get('id'), 'nombre': p.get('nombre'), 'stock': p.get('stock') or 0} for p in productos
+             if isinstance(p, dict) and (p.get('stock') or 0) <= STOCK_BAJO and p.get('estado') != 'inactivo']
+    return sorted(bajos, key=lambda p: (p['stock'], str(p['nombre'])))
+
+
+def reportes(request):
+    """Ventas del período, pedidos por estado, medios de pago, más vendidos y productos con poco stock."""
+    if request.session.get('usuario_rol') not in ROLES_REPORTES:
+        return redirect('inicio')
+    filtros = {k: request.GET.get(k, '').strip()[:10] for k in ('desde', 'hasta')}
+    contexto = {'filtros': filtros, 'stock_bajo_limite': STOCK_BAJO}
+    try:
+        resp = llamar(request, 'GET', f'{settings.PEDIDOS_URL}/api/reportes/',
+                      params={k: v for k, v in filtros.items() if v})
+        datos = resp.json()
+    except (requests.RequestException, ValueError):
+        resp, datos = None, {}
+    if resp is None or resp.status_code != 200 or not isinstance(datos, dict) or 'ventas' not in datos:
+        contexto['error'] = (datos.get('error') if resp is not None and resp.status_code == 400 and isinstance(datos, dict)
+                             else 'No se pudo obtener el reporte. Intenta de nuevo.')
+        return render(request, 'HTML/admin/reportes.html', contexto)
+    if request.GET.get('formato') == 'csv':
+        auditar(request, 'REPORTE_DESCARGADO', f"{filtros['desde'] or 'inicio'} a {filtros['hasta'] or 'hoy'}")
+        return reporte_csv(datos)
+    contexto.update({
+        'ventas': datos['ventas'],
+        'por_mes': con_barras(datos['por_mes'], 'total'),
+        'por_medio_de_pago': con_barras(datos['por_medio_de_pago'], 'total'),
+        'mas_vendidos': con_barras(datos['mas_vendidos'], 'unidades'),
+        'por_estado': [{**e, 'nombre': NOMBRES_ESTADO.get(e['estado'], e['estado'])}
+                       for e in con_barras(datos['por_estado'], 'pedidos')],
+        'stock_bajo': productos_con_poco_stock(),
+    })
+    return render(request, 'HTML/admin/reportes.html', contexto)
