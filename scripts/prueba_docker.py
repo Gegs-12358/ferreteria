@@ -1,0 +1,88 @@
+"""Prueba de humo con docker compose levantado: un cliente compra por transferencia y el pedido recorre todo el flujo.
+
+Uso: python scripts/prueba_docker.py   (lee ADMIN_EMAIL y ADMIN_PASSWORD del entorno)
+"""
+import os
+import re
+import sys
+import time
+
+import requests
+
+TIENDA, AUTH, PRODUCTOS = 'http://localhost:8080', 'http://localhost:8084', 'http://localhost:8085'
+
+
+def esperar(url):
+    for _ in range(90):
+        try:
+            if requests.get(url, timeout=3).status_code < 500:
+                return
+        except requests.RequestException:
+            pass
+        time.sleep(2)
+    sys.exit(f'No respondió: {url}')
+
+
+def token(email, clave):
+    r = requests.post(f'{AUTH}/api/auth/login', json={'email': email, 'password': clave}, timeout=10)
+    r.raise_for_status()
+    return r.json()['token']
+
+
+def sesion(email, clave):
+    s = requests.Session()
+    csrf = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', s.get(f'{TIENDA}/iniciar_sesion/').text)[1]
+    r = s.post(f'{TIENDA}/iniciar_sesion/', data={'email': email, 'password': clave, 'csrfmiddlewaretoken': csrf},
+               headers={'Referer': TIENDA})
+    assert r.url.rstrip('/') == TIENDA, f'No pudo iniciar sesión {email}'
+    s.headers.update({'X-CSRFToken': s.cookies['csrftoken'], 'Referer': TIENDA})
+    return s
+
+
+def paso(s, ruta):
+    html = s.post(f'{TIENDA}/{ruta}/').text
+    assert 'alert-success' in html, f'Falló {ruta}'
+
+
+for url in (f'{TIENDA}/', f'{PRODUCTOS}/productos', f'{AUTH}/api/auth/login'):
+    esperar(url)
+
+admin = token(os.environ['ADMIN_EMAIL'], os.environ['ADMIN_PASSWORD'])
+campos = {'nombre': 'Martillo de prueba', 'precio': '10000', 'stock': '5', 'estado': 'activo', 'categoriaId': '1'}
+r = requests.post(f'{PRODUCTOS}/productos', headers={'Authorization': f'Bearer {admin}'}, timeout=10,
+                  files={k: (None, v) for k, v in campos.items()})  # el controlador recibe multipart/form-data
+r.raise_for_status()
+producto = r.json()['id']
+print('Producto creado por el administrador:', producto)
+
+clave = 'Prueba.Docker.2026'
+for rol in ('cliente', 'contador', 'bodeguero', 'vendedor'):
+    r = requests.post(f'{AUTH}/api/auth/registro', timeout=10,
+                      json={'email': f'{rol}@prueba.cl', 'password': clave, 'nombre': rol.title()})
+    assert r.status_code in (200, 409), r.text
+usuarios = requests.get(f'{AUTH}/api/auth/usuarios', headers={'Authorization': f'Bearer {admin}'}, timeout=10).json()
+for u in usuarios:
+    rol = u['email'].split('@')[0].upper()
+    if rol in ('CONTADOR', 'BODEGUERO', 'VENDEDOR'):
+        requests.put(f"{AUTH}/api/auth/usuarios/{u['id']}", headers={'Authorization': f'Bearer {admin}'}, timeout=10,
+                     json={'email': u['email'], 'nombre': u['nombre'], 'rol': rol}).raise_for_status()
+
+cliente = sesion('cliente@prueba.cl', clave)
+r = cliente.post(f'{TIENDA}/pedido_transferencia/', json={'carrito': [{'id': producto, 'cantidad': 2, 'precio_unitario': 1}]})
+datos = r.json()
+assert r.status_code == 200 and float(datos['total']) == 20000, datos
+pedido = datos['id']
+print('Pedido', pedido, 'por', datos['total'], '(el precio enviado por el navegador se ignoró)')
+
+paso(sesion('contador@prueba.cl', clave), f'confirmar_pago/{pedido}')
+bodeguero = sesion('bodeguero@prueba.cl', clave)
+paso(bodeguero, f'preparar_pedido/{pedido}')
+paso(bodeguero, f'entregar_a_vendedor/{pedido}')
+paso(sesion('vendedor@prueba.cl', clave), f'despachar_pedido/{pedido}')
+paso(sesion('contador@prueba.cl', clave), f'registrar_entrega/{pedido}')
+
+stock = requests.get(f'{PRODUCTOS}/productos/{producto}', timeout=10).json()['stock']
+assert stock == 3, stock
+assert 'entregado' in cliente.get(f'{TIENDA}/pedidos/').text
+assert requests.get(f'{TIENDA}/static/js/carrito.js', timeout=10).status_code == 200
+print('Flujo completo con Docker: OK. Stock final:', stock)

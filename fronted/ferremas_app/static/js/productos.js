@@ -27,10 +27,10 @@ function renderProducto(p, categoria) {
     : '/static/imagenes/logo_ferreteria.jpg';
   return `
     <div class="card h-100 shadow-sm product-card">
-      <img src="${imgSrc}" class="card-img-top p-3" alt="${p.nombre}" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
+      <img src="${imgSrc}" class="card-img-top p-3" alt="${escaparHtml(p.nombre)}" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
       <div class="card-body">
-        <h5 class="card-title">${p.nombre}</h5>
-        <p class="card-text">${p.descripcion || ''}</p>
+        <h5 class="card-title">${escaparHtml(p.nombre)}</h5>
+        <p class="card-text">${escaparHtml(p.descripcion)}</p>
         <p class="card-text fw-bold text-primary mb-0">
           <span class="precio-multi card-text text-success fw-bold fs-4 mb-0"
             data-precio-clp="${p.precio}"
@@ -39,10 +39,10 @@ function renderProducto(p, categoria) {
           </span>
         </p>
         ${p.precioOferta ? `<p class="card-text text-success fw-bold">Oferta: <span class="precio-multi" data-precio-clp="${p.precioOferta}" data-precio-usd="${p.precioOfertaUsd !== undefined ? p.precioOfertaUsd : ''}">CLP $${p.precioOferta.toLocaleString('es-CL')}</span></p>` : ''}
-        <span class="badge bg-secondary">${p.marca || ''}</span>
+        <span class="badge bg-secondary">${escaparHtml(p.marca)}</span>
         <button class="btn btn-primary w-100 mt-3 btn-add-to-cart"
                 data-id="${p.id}"
-                data-name="${p.nombre}"
+                data-name="${escaparHtml(p.nombre)}"
                 data-price="${p.precioOferta || p.precio}"
                 data-img="${imgSrc}">
           <i class="fas fa-cart-plus me-2"></i>AÑADIR AL CARRO
@@ -472,10 +472,10 @@ if (contenedorDestacados) {
                     </span>
                   </p>
                   ${p.precioOferta ? `<p class="card-text text-success fw-bold">Oferta: <span class="precio" data-precio="${p.precioOferta}">${p.precioOferta.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' })}</span></p>` : ''}
-                  <span class="badge bg-secondary">${p.marca || ''}</span>
+                  <span class="badge bg-secondary">${escaparHtml(p.marca)}</span>
                   <button class="btn btn-primary w-100 mt-3 btn-add-to-cart"
                           data-id="${p.id}"
-                          data-name="${p.nombre}"
+                          data-name="${escaparHtml(p.nombre)}"
                           data-price="${p.precioOferta || p.precio}"
                           data-img="${p.imagen ? `data:image/jpeg;base64,${p.imagen}` : '/static/imagenes/logo_ferreteria.jpg'}">
                     <i class="fas fa-cart-plus me-2"></i>AÑADIR AL CARRO
@@ -764,7 +764,7 @@ document.addEventListener('DOMContentLoaded', function() {
       col.className = 'col-md-6 col-lg-3';
       col.innerHTML = `
         <div class="card h-100 shadow-sm product-card">
-          <img src="${imgSrc}" class="card-img-top p-3" alt="${p.nombre}" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
+          <img src="${imgSrc}" class="card-img-top p-3" alt="${escaparHtml(p.nombre)}" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
           <div class="card-body">
             <h5 class="card-title">${p.nombre}</h5>
             <p class="mb-1 text-muted">${p.marca ? p.marca : ''}</p>
@@ -778,7 +778,7 @@ document.addEventListener('DOMContentLoaded', function() {
             </div>
             <button class="btn btn-primary w-100 mt-3 btn-add-to-cart"
                     data-id="${p.id}"
-                    data-name="${p.nombre}"
+                    data-name="${escaparHtml(p.nombre)}"
                     data-price="${p.precio}"
                     data-img="${imgSrc}">
               <i class="fas fa-cart-plus me-2"></i>AÑADIR AL CARRO

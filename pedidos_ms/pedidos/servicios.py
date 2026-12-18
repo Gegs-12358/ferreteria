@@ -44,6 +44,8 @@ def _entero(valor):
 def obtener_producto(producto_id):
     try:
         resp = requests.get(f'{settings.PRODUCTOS_URL}/productos/{producto_id}', timeout=5)
+        if resp.status_code == 404:
+            return None
         resp.raise_for_status()
         return resp.json() if resp.content else None
     except (requests.RequestException, ValueError):

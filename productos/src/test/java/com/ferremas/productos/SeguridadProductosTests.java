@@ -61,8 +61,14 @@ class SeguridadProductosTests {
         mvc.perform(delete("/productos/" + id)).andExpect(status().isUnauthorized());
         mvc.perform(delete("/productos/" + id).header("Authorization", bearer("CLIENTE"))).andExpect(status().isForbidden());
         assertThat(productos.existsById(id)).isTrue();
-        mvc.perform(delete("/productos/" + id).header("Authorization", bearer("BODEGUERO"))).andExpect(status().isOk());
+        mvc.perform(delete("/productos/" + id).header("Authorization", bearer("BODEGUERO"))).andExpect(status().isNoContent());
         assertThat(productos.existsById(id)).isFalse();
+    }
+
+    @Test
+    void productoInexistenteDevuelve404() throws Exception {
+        mvc.perform(get("/productos/999999")).andExpect(status().isNotFound());
+        mvc.perform(delete("/productos/999999").header("Authorization", bearer("ADMIN"))).andExpect(status().isNotFound());
     }
 
     @Test

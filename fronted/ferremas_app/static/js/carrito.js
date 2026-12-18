@@ -111,9 +111,9 @@ function actualizarVistaCarrito() {
     html += `
       <div class="d-flex justify-content-between align-items-center mb-3 p-3 bg-light rounded">
         <div class="d-flex align-items-center">
-          <img src="${imgSrc}" alt="${item.name}" class="img-thumbnail me-3" style="width: 80px; height: 80px; object-fit: contain;" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
+          <img src="${imgSrc}" alt="${escaparHtml(item.name)}" class="img-thumbnail me-3" style="width: 80px; height: 80px; object-fit: contain;" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
           <div>
-            <h6 class="mb-1">${item.name}</h6>
+            <h6 class="mb-1">${escaparHtml(item.name)}</h6>
             <p class="mb-1">${formatearPrecio(item.price)} c/u</p>
             <p class="mb-0 fw-bold">${formatearPrecio(item.price * item.cantidad)}</p>
           </div>
@@ -262,8 +262,8 @@ async function mostrarCarritoEnPagina() {
     html += `
       <div class="row align-items-center mb-2">
         <div class="col-5">
-          <img src="${imgSrc}" alt="${item.name}" class="img-thumbnail me-3" style="width: 60px; height: 60px; object-fit: contain;" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
-          ${item.name}
+          <img src="${imgSrc}" alt="${escaparHtml(item.name)}" class="img-thumbnail me-3" style="width: 60px; height: 60px; object-fit: contain;" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
+          ${escaparHtml(item.name)}
         </div>
         <div class="col-2">
           <div class="input-group">

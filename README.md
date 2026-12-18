@@ -66,13 +66,28 @@ pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mi
 - Un pedido con tarjeta queda como `pagado` solo después de que `pagos` lo confirma con Stripe y el monto coincide.
 - Ninguna clave está en el código: los servicios no arrancan si falta `JWT_SECRET`.
 
+- El registro valida el correo, exige una contraseña de 8 caracteres o más y no permite correos repetidos.
+
 Pendiente: webhook de Stripe, para confirmar el pago aunque el cliente cierre la ventana antes de volver a la tienda.
 
 ## Pruebas
 
 `mvn test` en `auth` y `productos` (usan una base en memoria). `python manage.py test` en `pedidos_ms`, `pagos` y `fronted`. GitHub Actions las corre en cada cambio.
 
-## Cómo correr el proyecto localmente (Windows / PowerShell)
+## Cómo levantarlo con Docker (recomendado)
+
+Necesitas Docker con Docker Compose.
+
+```bash
+cp .env.example .env    # y completa las claves
+docker compose up --build
+```
+
+La tienda queda en http://localhost:8080. Al arrancar se crean los roles y, si definiste `ADMIN_EMAIL` y `ADMIN_PASSWORD`, el primer administrador. Sin `STRIPE_SECRET_KEY` funciona todo menos el pago con tarjeta.
+
+`scripts/prueba_docker.py` recorre una compra completa contra los servicios levantados. GitHub Actions lo corre en cada cambio.
+
+## Cómo correr el proyecto sin Docker (Windows / PowerShell)
 
 ### 0. Crear la clave compartida
 
@@ -91,6 +106,8 @@ $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
 $env:DB_USER="postgres"
 $env:DB_PASSWORD="tu_password_postgresql"
 $env:JWT_SECRET="la-clave-del-paso-0"
+$env:ADMIN_EMAIL="admin@ferremas.cl"     # opcional: crea el primer administrador
+$env:ADMIN_PASSWORD="una-clave-larga"
 cd auth
 .\mvnw.cmd spring-boot:run
 ```
@@ -118,6 +135,7 @@ PAGOS_DB_HOST=localhost
 PAGOS_DB_PORT=5432
 DJANGO_SECRET_KEY=cualquier-texto-largo
 JWT_SECRET=la-clave-del-paso-0
+DJANGO_DEBUG=True
 ```
 
 **pedidos_ms/pedidos_ms/.env:**
@@ -129,12 +147,14 @@ PEDIDOS_DB_HOST=localhost
 PEDIDOS_DB_PORT=5432
 DJANGO_SECRET_KEY=cualquier-texto-largo
 JWT_SECRET=la-clave-del-paso-0
+DJANGO_DEBUG=True
 ```
 
 **fronted/ferremas_project/.env:**
 ```
 DJANGO_SECRET_KEY=cualquier-texto-largo
 JWT_SECRET=la-clave-del-paso-0
+DJANGO_DEBUG=True
 ```
 
 ### 3. Instalar dependencias y migrar
@@ -156,19 +176,13 @@ pip install -r requirements.txt
 python manage.py migrate && python manage.py runserver 8080
 ```
 
-### 4. Crear roles iniciales en PostgreSQL
+### 4. Roles y primer administrador
 
-```sql
-INSERT INTO roles (nombre) VALUES ('CLIENTE');
-INSERT INTO roles (nombre) VALUES ('ADMIN');
-INSERT INTO roles (nombre) VALUES ('VENDEDOR');
-INSERT INTO roles (nombre) VALUES ('BODEGUERO');
-INSERT INTO roles (nombre) VALUES ('CONTADOR');
-```
+`auth` crea los roles al arrancar. Con `ADMIN_EMAIL` y `ADMIN_PASSWORD` crea también el primer administrador.
 
 ## Stack técnico
 
-Spring Boot · Spring Security · JWT · Django · Django REST Framework · Stripe API · API Banco Central de Chile · PostgreSQL · MySQL · Git
+Spring Boot · Spring Security · JWT · Django · Docker Compose · GitHub Actions · Django REST Framework · Stripe API · API Banco Central de Chile · PostgreSQL · MySQL · Git
 
 ## Estado del proyecto
 

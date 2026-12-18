@@ -6,7 +6,6 @@ from django.conf import settings
 from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 
@@ -125,20 +124,31 @@ def registrar_pedido(request):
         return redirect('inicio')
     mensaje = ""
     if request.method == "POST":
-        data = {
-            "sucursal_origen": request.POST.get("sucursal_origen"),
-            "sucursal_destino": request.POST.get("sucursal_destino"),
-            "productos": [
-                {"codigo": request.POST.get("codigo1"), "cantidad": int(request.POST.get("cantidad1"))},
-                {"codigo": request.POST.get("codigo2"), "cantidad": int(request.POST.get("cantidad2"))}
-            ],
-            "observaciones": request.POST.get("observaciones")
-        }
-        response = llamar(request, 'POST', f'{settings.PEDIDOS_URL}/pedidos/', json=data)
-        if response.status_code == 201:
-            mensaje = "¡Pedido registrado correctamente!"
-        else:
-            mensaje = "Error al registrar el pedido."
+        productos, mensaje = [], ""
+        for n in ("1", "2"):
+            codigo = (request.POST.get(f"codigo{n}") or "").strip()
+            cantidad = (request.POST.get(f"cantidad{n}") or "").strip()
+            if not codigo and not cantidad:
+                continue  # El producto 2 es opcional
+            if not codigo or not cantidad.isdigit() or int(cantidad) < 1:
+                mensaje = f"Revisa el producto {n}: necesita código y una cantidad mayor que cero."
+                break
+            productos.append({"codigo": codigo, "cantidad": int(cantidad)})
+        if not mensaje and not productos:
+            mensaje = "Agrega al menos un producto."
+        if not mensaje:
+            data = {
+                "sucursal_origen": request.POST.get("sucursal_origen"),
+                "sucursal_destino": request.POST.get("sucursal_destino"),
+                "productos": productos,
+                "observaciones": request.POST.get("observaciones"),
+            }
+            try:
+                response = llamar(request, 'POST', f'{settings.PEDIDOS_URL}/pedidos/', json=data)
+                ok = response.status_code == 201
+            except requests.RequestException:
+                ok = False
+            mensaje = "¡Pedido registrado correctamente!" if ok else "Error al registrar el pedido."
     return render(request, "HTML/pedidos/registrar_pedido.html", {"mensaje": mensaje})
 
 def ver_pedidos(request):
@@ -210,14 +220,6 @@ def crud_usuarios(request):
 # BASE
 def base(request):
     return render(request, 'base.html')
-
-@csrf_exempt
-def webpay_callback(request):
-    if request.method == "POST":
-        print("Webhook recibido:", request.body)
-        # Aquí puedes actualizar el pedido en tu base de datos
-        return JsonResponse({"status": "ok"})
-    return JsonResponse({"error": "Método no permitido"}, status=405)
 
 def iniciar_sesion(request):
     mensaje = None

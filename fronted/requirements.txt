@@ -3,3 +3,5 @@ python-dotenv
 django-widget-tweaks
 PyJWT
 requests
+gunicorn
+whitenoise

@@ -87,26 +87,26 @@ function renderTablaProductos() {
         <button class="btn btn-warning btn-sm me-2" onclick="editarProducto(${p.id})">Editar</button>
         <button class="btn btn-danger btn-sm" onclick="eliminarProducto(${p.id})">Eliminar</button>
       </td>
-      <td>${p.nombre}</td>
-      <td>${p.descripcion || ""}</td>
+      <td>${escaparHtml(p.nombre)}</td>
+      <td>${escaparHtml(p.descripcion)}</td>
       <td>
         ${
           p.imagen
-            ? `<img src="data:image/jpeg;base64,${p.imagen}" alt="${p.nombre}" width="60">`
+            ? `<img src="data:image/jpeg;base64,${p.imagen}" alt="${escaparHtml(p.nombre)}" width="60">`
             : `<img src="/static/imagenes/logo_ferreteria.jpg" alt="Logo Ferretería" width="60">`
         }
       </td>
       <td>${categorias[p.categoriaId] || "Sin categoría"}</td>
-      <td>${p.estado ?? ""}</td>
+      <td>${escaparHtml(p.estado)}</td>
       <td>${p.stock ?? ""}</td>
-      <td>${p.marca || ""}</td>
-      <td>${p.modelo || ""}</td>
-      <td>${p.codigoBarras || ""}</td>
-      <td>${p.proveedor || ""}</td>
-      <td>${p.color || ""}</td>
-      <td>${p.tamano || ""}</td>
-      <td>${p.unidadMedida || ""}</td>
-      <td>${p.ubicacion || ""}</td>
+      <td>${escaparHtml(p.marca)}</td>
+      <td>${escaparHtml(p.modelo)}</td>
+      <td>${escaparHtml(p.codigoBarras)}</td>
+      <td>${escaparHtml(p.proveedor)}</td>
+      <td>${escaparHtml(p.color)}</td>
+      <td>${escaparHtml(p.tamano)}</td>
+      <td>${escaparHtml(p.unidadMedida)}</td>
+      <td>${escaparHtml(p.ubicacion)}</td>
       <td>
         <span class="precio-multi"
           data-precio-clp="${p.precio}"
