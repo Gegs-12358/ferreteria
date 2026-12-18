@@ -5,6 +5,12 @@ function escaparHtml(texto) {
   return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// Cada usuario tiene su propio carrito en este navegador; quien no inició sesión usa el de "invitado"
+function claveCarrito() {
+  const usuario = (document.body && document.body.dataset.usuario) || 'invitado';
+  return 'carritoFerremas:' + usuario;
+}
+
 // Cabeceras para escribir en esta misma web: Django exige el token CSRF
 function cabecerasSeguras(extra) {
   return { 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content, ...(extra || {}) };

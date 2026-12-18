@@ -50,6 +50,9 @@ class FrontedTests(TestCase):
         pagina = self.client.get('/usuarios/crud/').content.decode()
         self.assertNotIn(firmado, pagina)
         self.assertIn('data-rol="ADMIN"', pagina)  # El menú se arma con el rol de la sesión
+        self.assertIn('data-usuario="ana@prueba.cl"', pagina)  # Cada usuario tiene su propio carrito
+        self.client.post('/cerrar_sesion/')
+        self.assertIn('data-usuario=""', self.client.get('/').content.decode())  # Sin sesión: carrito de invitado
         for archivo in ('auth_roles.js', 'crud.js', 'crud_usuarios.js', 'productos.js', 'carrito.js'):
             codigo = (settings.BASE_DIR / 'ferremas_app' / 'static' / 'js' / archivo).read_text(encoding='utf-8')
             self.assertNotIn('localhost:808', codigo, archivo)

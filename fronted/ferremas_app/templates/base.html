@@ -17,7 +17,7 @@
     <link href="{% static 'css/styles.css' %}" rel="stylesheet" />
   </head>
   <!-- El rol y el nombre salen de la sesión del servidor; el token nunca llega al navegador -->
-  <body data-rol="{{ request.session.usuario_rol|default:'' }}" data-nombre="{{ request.session.usuario_nombre|default:'' }}">
+  <body data-rol="{{ request.session.usuario_rol|default:'' }}" data-nombre="{{ request.session.usuario_nombre|default:'' }}" data-usuario="{{ request.session.usuario_email|default:'' }}">
     <!-- Header, menú, etc. -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary py-2">
       <div

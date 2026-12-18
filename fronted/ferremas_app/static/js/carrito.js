@@ -3,8 +3,34 @@ function formatearPrecio(precio) {
   return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(precio);
 }
 
-// Carrito global
-let carrito = JSON.parse(localStorage.getItem('carritoFerremas')) || [];
+// Carrito del usuario actual (ver claveCarrito en moneda.js)
+function leerCarrito(clave) {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(clave));
+    return Array.isArray(guardado) ? guardado : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// Antes había un solo carrito para todos los que usaban el navegador: no se sabe de quién es, así que se descarta
+localStorage.removeItem('carritoFerremas');
+
+let carrito = leerCarrito(claveCarrito());
+
+// Si armó el carrito sin iniciar sesión y después entró, esos productos pasan a su carrito
+if (document.body.dataset.usuario) {
+  const delInvitado = leerCarrito('carritoFerremas:invitado');
+  delInvitado.forEach(item => {
+    const existente = carrito.find(p => String(p.id) === String(item.id));
+    if (existente) existente.cantidad += item.cantidad;
+    else carrito.push(item);
+  });
+  if (delInvitado.length) {
+    localStorage.removeItem('carritoFerremas:invitado');
+    localStorage.setItem(claveCarrito(), JSON.stringify(carrito));
+  }
+}
 
 // Actualiza el contador del carrito en el header
 function actualizarContadorCarrito() {
@@ -22,7 +48,7 @@ function actualizarContadorCarrito() {
 
 // Guarda el carrito en localStorage
 function guardarCarrito() {
-  localStorage.setItem('carritoFerremas', JSON.stringify(carrito));
+  localStorage.setItem(claveCarrito(), JSON.stringify(carrito));
 }
 
 // Agrega un producto al carrito
@@ -441,7 +467,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (data.url) {
           window.location.href = data.url; // Stripe Checkout
         } else {
-          localStorage.removeItem('carritoFerremas');
+          localStorage.removeItem(claveCarrito());
           alert('Pedido registrado por ' + formatearPrecio(data.total) + '. Realiza la transferencia a:\nBanco: BCI\nCuenta corriente: 12345678\nRUT: 76.123.456-7\nEnvía el comprobante a pagos@ferremas.cl');
           window.location.href = '/pedidos/';
         }

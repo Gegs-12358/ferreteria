@@ -79,7 +79,8 @@ async function renderBoleta(moneda) {
 
 // Limpia el carrito y actualiza el contador
 function limpiarCarritoFrontend() {
-  localStorage.removeItem('carritoFerremas');
+  // Vacía el carrito de quien pagó (la misma clave que claveCarrito() en moneda.js)
+  localStorage.removeItem('carritoFerremas:' + (document.body.dataset.usuario || 'invitado'));
   localStorage.removeItem('detallePago');
   if (document.getElementById('contador-carrito')) {
     document.getElementById('contador-carrito').textContent = '0';
