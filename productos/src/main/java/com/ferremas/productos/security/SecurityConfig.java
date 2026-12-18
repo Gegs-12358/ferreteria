@@ -23,6 +23,8 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(a -> a
+                .requestMatchers(HttpMethod.GET, "/productos/*/historial-precios")
+                    .hasAnyRole("ADMIN", "BODEGUERO", "VENDEDOR", "CONTADOR")
                 .requestMatchers(HttpMethod.GET, "/productos/**", "/uploads/**").permitAll()
                 .requestMatchers("/error").permitAll()
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()

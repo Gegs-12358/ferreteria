@@ -1,6 +1,8 @@
 package com.ferremas.productos.controller;
 
+import com.ferremas.productos.model.HistorialPrecio;
 import com.ferremas.productos.model.Producto;
+import com.ferremas.productos.repository.HistorialPrecioRepository;
 import com.ferremas.productos.repository.ProductoRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -11,17 +13,36 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.security.Principal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Tag(name = "Productos", description = "Catálogo, inventario y stock")
 @RestController
 @RequestMapping("/productos")
 public class ProductoController {
     private final ProductoRepository productoRepository;
+    private final HistorialPrecioRepository historialPrecios;
 
-    public ProductoController(ProductoRepository productoRepository) {
+    public ProductoController(ProductoRepository productoRepository, HistorialPrecioRepository historialPrecios) {
         this.productoRepository = productoRepository;
+        this.historialPrecios = historialPrecios;
+    }
+
+    /** Anota el cambio si el precio o el precio de oferta cambiaron (también el precio con que se crea). */
+    private void anotarPrecio(Producto producto, BigDecimal antes, BigDecimal ofertaAntes, boolean nuevo, Principal quien) {
+        boolean cambioPrecio = antes == null || producto.getPrecio().compareTo(antes) != 0;
+        boolean cambioOferta = !Objects.equals(normalizar(ofertaAntes), normalizar(producto.getPrecioOferta()));
+        if (nuevo || cambioPrecio || cambioOferta) {
+            historialPrecios.save(new HistorialPrecio(producto.getId(), nuevo ? null : antes, producto.getPrecio(),
+                    nuevo ? null : ofertaAntes, producto.getPrecioOferta(), quien == null ? null : quien.getName()));
+        }
+    }
+
+    /** 1000 y 1000.00 son el mismo precio. */
+    private static BigDecimal normalizar(BigDecimal valor) {
+        return valor == null ? null : valor.stripTrailingZeros();
     }
 
     @Operation(summary = "Lista todo el catálogo", description = "Público. La imagen viene en base64.")
@@ -51,7 +72,8 @@ public class ProductoController {
             @RequestParam(value = "ubicacion", required = false) String ubicacion,
             @RequestParam(value = "oferta", required = false, defaultValue = "0") String oferta,
             @RequestParam(value = "destacado", required = false, defaultValue = "0") String destacado,
-            @RequestParam(value = "imagen", required = false) MultipartFile imagen) throws IOException {
+            @RequestParam(value = "imagen", required = false) MultipartFile imagen,
+            Principal quien) throws IOException {
 
         Producto producto = new Producto();
         producto.setNombre(nombre);
@@ -76,7 +98,9 @@ public class ProductoController {
             producto.setImagen(imagen.getBytes());
         }
 
-        return productoRepository.save(producto);
+        Producto guardado = productoRepository.save(producto);
+        anotarPrecio(guardado, null, null, true, quien);
+        return guardado;
     }
 
     @Operation(summary = "Ficha de un producto", description = "Público. 404 si no existe.")
@@ -117,10 +141,13 @@ public class ProductoController {
             @RequestParam(value = "ubicacion", required = false) String ubicacion,
             @RequestParam(value = "oferta", required = false, defaultValue = "0") String oferta,
             @RequestParam(value = "destacado", required = false, defaultValue = "0") String destacado,
-            @RequestParam(value = "imagen", required = false) MultipartFile imagen) throws IOException {
+            @RequestParam(value = "imagen", required = false) MultipartFile imagen,
+            Principal quien) throws IOException {
 
         Producto producto = productoRepository.findById(id).orElse(null);
         if (producto == null) return ResponseEntity.notFound().build();
+        BigDecimal precioAntes = producto.getPrecio();
+        BigDecimal ofertaAntes = producto.getPrecioOferta();
 
         producto.setNombre(nombre);
         producto.setDescripcion(descripcion);
@@ -144,7 +171,9 @@ public class ProductoController {
             producto.setImagen(imagen.getBytes());
         }
 
-        return ResponseEntity.ok(productoRepository.save(producto));
+        Producto guardado = productoRepository.save(producto);
+        anotarPrecio(guardado, precioAntes, ofertaAntes, false, quien);
+        return ResponseEntity.ok(guardado);
     }
 
     @Operation(summary = "Edita un producto (igual que PUT)", description = "ADMIN o BODEGUERO.", security = @SecurityRequirement(name = "token"))
@@ -168,10 +197,13 @@ public class ProductoController {
             @RequestParam(value = "ubicacion", required = false) String ubicacion,
             @RequestParam(value = "oferta", required = false, defaultValue = "0") String oferta,
             @RequestParam(value = "destacado", required = false, defaultValue = "0") String destacado,
-            @RequestParam(value = "imagen", required = false) MultipartFile imagen) throws IOException {
+            @RequestParam(value = "imagen", required = false) MultipartFile imagen,
+            Principal quien) throws IOException {
 
         Producto producto = productoRepository.findById(id).orElse(null);
         if (producto == null) return ResponseEntity.notFound().build();
+        BigDecimal precioAntes = producto.getPrecio();
+        BigDecimal ofertaAntes = producto.getPrecioOferta();
 
         producto.setNombre(nombre);
         producto.setDescripcion(descripcion);
@@ -195,10 +227,20 @@ public class ProductoController {
             producto.setImagen(imagen.getBytes());
         }
 
-        return ResponseEntity.ok(productoRepository.save(producto));
+        Producto guardado = productoRepository.save(producto);
+        anotarPrecio(guardado, precioAntes, ofertaAntes, false, quien);
+        return ResponseEntity.ok(guardado);
     }
 
     // Solo lo llama pedidos_ms, con un token de rol SERVICIO
+    @Operation(summary = "Historial de precios de un producto", description = "Personal de FERREMAS (ADMIN, BODEGUERO, "
+            + "VENDEDOR, CONTADOR). Del cambio más reciente al más antiguo; también sirve si el producto ya se eliminó.",
+            security = @SecurityRequirement(name = "token"))
+    @GetMapping("/{id}/historial-precios")
+    public List<HistorialPrecio> historialPrecios(@PathVariable Long id) {
+        return historialPrecios.findByProductoIdOrderByFechaDescIdDesc(id);
+    }
+
     @Operation(summary = "Descuenta stock", description = "Solo SERVICIO (pedidos_ms, al confirmarse un pago). "
             + "409 si no alcanza: el stock nunca queda negativo.", security = @SecurityRequirement(name = "token"))
     @PostMapping("/{id}/descontar-stock")

@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% load formato %}
+{% block title %}Historial de precios - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<section class="container my-5" style="max-width: 900px">
+  <h2 class="text-center mb-1 display-6 fw-bold text-primary">Historial de precios</h2>
+  <p class="text-center text-muted mb-4">
+    {% if producto %}{{ producto.nombre }}{% if producto.marca %} · {{ producto.marca }}{% endif %} · precio actual
+    <strong>${{ producto.precio|miles }}</strong>{% if producto.precioOferta %}, oferta ${{ producto.precioOferta|miles }}{% endif %}
+    {% else %}Producto {{ producto_id }} (ya no está en el catálogo){% endif %}
+  </p>
+
+  {% if error %}
+  <div class="alert alert-danger text-center">{{ error }}</div>
+  {% elif cambios %}
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered align-middle">
+      <thead class="table-primary">
+        <tr><th>Fecha</th><th class="text-end">Antes</th><th class="text-end">Después</th><th class="text-end">Variación</th>
+            <th class="text-end">Oferta</th><th>Quién</th></tr>
+      </thead>
+      <tbody>
+        {% for c in cambios %}
+        <tr>
+          <td class="text-nowrap">{{ c.fecha|date:"d-m-Y H:i"|default:"—" }}</td>
+          <td class="text-end">{% if c.precioAnterior is None %}<span class="text-muted">Precio inicial</span>{% else %}${{ c.precioAnterior|miles }}{% endif %}</td>
+          <td class="text-end fw-bold">${{ c.precioNuevo|miles }}</td>
+          <td class="text-end">
+            {% if c.variacion is None %}—{% elif c.variacion > 0 %}<span class="text-danger">+{{ c.variacion }} %</span>
+            {% elif c.variacion < 0 %}<span class="text-success">{{ c.variacion }} %</span>{% else %}0 %{% endif %}
+          </td>
+          <td class="text-end">
+            {% if c.precioOfertaAnterior != c.precioOfertaNuevo %}
+              {% if c.precioOfertaAnterior %}${{ c.precioOfertaAnterior|miles }}{% else %}sin oferta{% endif %} → {% if c.precioOfertaNuevo %}${{ c.precioOfertaNuevo|miles }}{% else %}sin oferta{% endif %}
+            {% elif c.precioOfertaNuevo %}${{ c.precioOfertaNuevo|miles }}{% else %}—{% endif %}
+          </td>
+          <td>{{ c.usuario|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="alert alert-info text-center">
+    Este producto no tiene cambios de precio registrados. El historial empezó a guardarse con esta versión del sistema.
+  </div>
+  {% endif %}
+  <p class="text-center"><a href="javascript:history.back()">Volver</a></p>
+</section>
+{% endblock %}

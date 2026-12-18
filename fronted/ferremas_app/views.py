@@ -1,5 +1,6 @@
 import csv
 import json
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 import jwt
@@ -867,3 +868,42 @@ def reportes(request):
         'stock_bajo': productos_con_poco_stock(),
     })
     return render(request, 'HTML/admin/reportes.html', contexto)
+
+
+# HISTORIAL DE PRECIOS (personal)
+ROLES_HISTORIAL = ('ADMIN', 'BODEGUERO', 'VENDEDOR', 'CONTADOR')
+
+
+def leer_fecha_java(valor):
+    """Spring envía las fechas como texto ISO o como milisegundos, según su configuración."""
+    try:
+        if isinstance(valor, (int, float)):
+            return datetime.fromtimestamp(valor / 1000, tz=timezone.utc)
+        return datetime.fromisoformat(str(valor).replace('Z', '+00:00'))
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def historial_precios(request, producto_id):
+    """Cada cambio de precio de un producto: antes, después, quién y cuándo. Lo guarda el servicio productos."""
+    if request.session.get('usuario_rol') not in ROLES_HISTORIAL:
+        return redirect('inicio')
+    contexto = {'producto_id': producto_id, 'producto': None, 'cambios': [], 'error': None}
+    try:
+        resp = llamar(request, 'GET', f'{settings.PRODUCTOS_URL}/productos/{producto_id}/historial-precios')
+        cambios = resp.json() if resp.status_code == 200 else None
+        ficha = requests.get(f'{settings.PRODUCTOS_URL}/productos/{producto_id}', timeout=10)
+        contexto['producto'] = ficha.json() if ficha.status_code == 200 else None
+    except (requests.RequestException, ValueError):
+        cambios = None
+    if not isinstance(cambios, list):
+        contexto['error'] = 'No se pudo obtener el historial. Intenta de nuevo.'
+    else:
+        for cambio in cambios:
+            cambio['fecha'] = leer_fecha_java(cambio.get('fecha'))
+            antes, despues = cambio.get('precioAnterior'), cambio.get('precioNuevo')
+            cambio['variacion'] = (round(100 * (despues - antes) / antes, 1)
+                                   if isinstance(antes, (int, float)) and antes and isinstance(despues, (int, float))
+                                   else None)
+        contexto['cambios'] = cambios
+    return render(request, 'HTML/productos/historial_precios.html', contexto)

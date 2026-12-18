@@ -87,7 +87,8 @@ function renderTablaProductos() {
       <td>${p.id}</td>
       <td>
         <button class="btn btn-warning btn-sm me-2" onclick="editarProducto(${p.id})">Editar</button>
-        <button class="btn btn-danger btn-sm" onclick="eliminarProducto(${p.id})">Eliminar</button>
+        <button class="btn btn-danger btn-sm me-2" onclick="eliminarProducto(${p.id})">Eliminar</button>
+        <a class="btn btn-outline-secondary btn-sm" href="/inventario/${Number(p.id)}/precios/">Precios</a>
       </td>
       <td>${escaparHtml(p.nombre)}</td>
       <td>${escaparHtml(p.descripcion)}</td>

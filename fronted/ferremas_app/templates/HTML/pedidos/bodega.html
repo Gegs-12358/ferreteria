@@ -27,7 +27,9 @@
           <td>{{ p.nombre }}</td>
           <td>{{ p.marca|default:"—" }}</td>
           <td>{{ p.modelo|default:"—" }}</td>
-          <td class="text-end text-nowrap">${{ p.precio|floatformat:"0g" }}</td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'historial_precios' p.id %}" title="Ver historial de precios">${{ p.precio|floatformat:"0g" }}</a>
+          </td>
           <td class="text-end fw-bold">{{ p.stock|default:0 }}</td>
         </tr>
         {% endfor %}

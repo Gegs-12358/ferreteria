@@ -186,6 +186,12 @@ assert cliente.get(f'{TIENDA}/reportes/', allow_redirects=False).status_code == 
 csv = admin_tienda.get(f'{TIENDA}/reportes/', params={'formato': 'csv'})
 assert csv.headers.get('Content-Type', '').startswith('text/csv') and 'Martillo de prueba' in csv.text, csv.text[:200]
 print('Reportes de ventas para el admin (con descarga CSV): OK')
+r = requests.put(f'{PRODUCTOS}/productos/{producto}', headers={'Authorization': f'Bearer {admin}'}, timeout=10,
+                 files={k: (None, v) for k, v in {**campos, 'precio': '12000'}.items()})
+r.raise_for_status()
+historial = admin_tienda.get(f'{TIENDA}/inventario/{producto}/precios/').text
+assert 'Precio inicial' in historial and '$12.000' in historial and '+20.0 %' in historial, 'Falta el cambio de precio'
+print('Historial de precios (quién cambió el precio y cuándo): OK')
 
 # Recuperar la contraseña: sin SMTP en el .env, el correo queda en los logs de la tienda
 assert requests.post(f'{AUTH}/api/auth/recuperar', json={'email': correo['cliente']}, timeout=10).status_code == 403
