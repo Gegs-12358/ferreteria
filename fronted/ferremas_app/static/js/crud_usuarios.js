@@ -1,5 +1,17 @@
 const API_URL = "http://localhost:8084/api/auth/usuarios";
 
+// Si auth responde con error, lo muestra en vez de seguir como si nada
+async function revisar(res, exito) {
+    if (res.ok) {
+        if (exito) alert(exito);
+        return res;
+    }
+    let mensaje = "No se pudo completar la acción.";
+    try { mensaje = (await res.json()).error || mensaje; } catch (e) { /* respuesta sin JSON */ }
+    alert(mensaje);
+    throw new Error(mensaje);
+}
+
 // Cargar usuarios al iniciar
 document.addEventListener("DOMContentLoaded", listarUsuarios);
 
@@ -73,10 +85,12 @@ document.getElementById("form-usuario").addEventListener("submit", function(e) {
                 "Authorization": "Bearer " + token
             },
             body: JSON.stringify(datos)
-        }).then(() => {
+        }).then(res => revisar(res, datos.password ? "Usuario actualizado. La contraseña nueva es temporal: deberá cambiarla al entrar." : "Usuario actualizado."))
+        .then(() => {
             this.reset();
+            document.getElementById("usuario-id").value = "";
             listarUsuarios();
-        });
+        }).catch(() => {});
     } else {
         // Crear
         fetch(`${API_URL}`, {
@@ -86,10 +100,11 @@ document.getElementById("form-usuario").addEventListener("submit", function(e) {
                 "Authorization": "Bearer " + token
             },
             body: JSON.stringify(datos)
-        }).then(() => {
+        }).then(res => revisar(res, "Usuario creado. Deberá cambiar su contraseña temporal en su primer inicio de sesión."))
+        .then(() => {
             this.reset();
             listarUsuarios();
-        });
+        }).catch(() => {});
     }
 });
 
@@ -135,7 +150,9 @@ window.eliminarUsuario = function(id) {
                 "Authorization": "Bearer " + token
             }
         })
-        .then(() => listarUsuarios());
+        .then(res => revisar(res))
+        .then(() => listarUsuarios())
+        .catch(() => {});
     }
 }
 

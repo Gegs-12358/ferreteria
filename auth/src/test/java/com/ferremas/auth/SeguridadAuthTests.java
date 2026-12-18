@@ -189,4 +189,50 @@ class SeguridadAuthTests {
         mvc.perform(post("/api/auth/cambiar-clave").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"actual\":\"x\",\"nueva\":\"Nueva.Clave.2026\"}")).andExpect(status().isForbidden());
     }
+
+    // --- El admin crea al personal con una clave temporal ---
+
+    private int crearComo(String tokenAdmin, Map<String, String> datos) throws Exception {
+        return mvc.perform(post("/api/auth/usuarios").header("Authorization", "Bearer " + tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(datos)))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void elAdminCreaUnVendedorQueDebeCambiarSuClave() throws Exception {
+        String admin = token("admin@prueba.cl");
+        Map<String, String> vendedor = Map.of("email", "vendedor@prueba.cl", "password", "Temporal.2026",
+                "nombre", "Vero", "rol", "VENDEDOR");
+        assertThat(crearComo(admin, vendedor)).isEqualTo(201);
+        assertThat(crearComo(admin, vendedor)).isEqualTo(409);  // Correo repetido
+        assertThat(crearComo(admin, Map.of("email", "x@prueba.cl", "password", "Temporal.2026", "nombre", "X", "rol", "JEFE")))
+                .isEqualTo(400);  // Rol inexistente
+        assertThat(crearComo(admin, Map.of("email", "y@prueba.cl", "password", "corta", "nombre", "Y", "rol", "VENDEDOR")))
+                .isEqualTo(400);
+
+        var entrada = login("vendedor@prueba.cl", "Temporal.2026", 200);
+        assertThat(entrada.get("rol").asText()).isEqualTo("VENDEDOR");
+        assertThat(entrada.get("cambiar_clave").asBoolean()).isTrue();
+        assertThat(cambiar(entrada.get("token").asText(), "Temporal.2026", "Mi.Clave.Propia.2026")).isEqualTo(200);
+        assertThat(login("vendedor@prueba.cl", "Mi.Clave.Propia.2026", 200).get("cambiar_clave").asBoolean()).isFalse();
+    }
+
+    @Test
+    void soloElAdminCreaUsuarios() throws Exception {
+        Map<String, String> datos = Map.of("email", "z@prueba.cl", "password", "Temporal.2026", "nombre", "Z", "rol", "ADMIN");
+        assertThat(crearComo(token("cliente@prueba.cl"), datos)).isEqualTo(403);
+        mvc.perform(post("/api/auth/usuarios").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(datos)))
+                .andExpect(status().isForbidden());
+        assertThat(usuarios.findByEmail("z@prueba.cl")).isEmpty();
+    }
+
+    @Test
+    void siElAdminCambiaLaClaveDeAlguienEsTemporal() throws Exception {
+        String id = usuarios.findByEmail("cliente@prueba.cl").orElseThrow().getId().toString();
+        mvc.perform(put("/api/auth/usuarios/" + id).header("Authorization", "Bearer " + token("admin@prueba.cl"))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                        "email", "cliente@prueba.cl", "nombre", "Prueba", "password", "Reseteada.2026"))))
+                .andExpect(status().isOk());
+        assertThat(login("cliente@prueba.cl", "Reseteada.2026", 200).get("cambiar_clave").asBoolean()).isTrue();
+    }
 }

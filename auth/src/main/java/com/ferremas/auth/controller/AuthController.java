@@ -84,6 +84,22 @@ public class AuthController {
         return ResponseEntity.status(401).body(Map.of("error", "Token inválido"));
     }
 
+    /** Solo ADMIN (SecurityConfig). Crea un usuario con su rol y una contraseña temporal. */
+    @PostMapping("/usuarios")
+    public ResponseEntity<?> crearUsuario(@RequestBody UsuarioDTO dto) {
+        String problema = usuarioService.validar(dto, true, null);
+        if (problema != null) {
+            return ResponseEntity.status(problema.startsWith("Ya existe") ? 409 : 400).body(Map.of("error", problema));
+        }
+        String nombreRol = dto.rol == null || dto.rol.isBlank() ? "CLIENTE" : dto.rol.trim().toUpperCase();
+        Optional<Rol> rol = rolRepository.findByNombre(nombreRol);
+        if (rol.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Rol no válido"));
+        }
+        Usuario usuario = usuarioService.crearPorAdmin(dto, rol.get());
+        return ResponseEntity.status(201).body(Map.of("id", usuario.getId(), "email", usuario.getEmail(), "rol", usuario.getRol()));
+    }
+
     @GetMapping("/usuarios")
     public List<Usuario> listarUsuarios() {
         return usuarioRepository.findAll();
@@ -125,9 +141,10 @@ public class AuthController {
             usuario.setTipoCliente(dto.tipoCliente);
             usuario.setNewsletter(dto.newsletter);
 
-            // Solo actualiza la contraseña si se envió una no vacía
+            // Solo actualiza la contraseña si se envió una no vacía. La que pone el admin es temporal.
             if (dto.password != null && !dto.password.trim().isEmpty()) {
                 usuario.setPassword(passwordEncoder.encode(dto.password));
+                usuario.setDebeCambiarClave(true);
             }
 
             // Actualizar rol

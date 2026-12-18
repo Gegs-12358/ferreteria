@@ -64,6 +64,18 @@ public class UsuarioService {
         return usuarioRepository.save(usuario);
     }
 
+    /**
+     * El administrador crea a vendedores, bodegueros y contadores (o a otro admin).
+     * La contraseña que escribe es temporal: el usuario debe cambiarla en su primer inicio de sesión.
+     */
+    public Usuario crearPorAdmin(UsuarioDTO dto, Rol rol) {
+        Usuario usuario = registrar(dto);
+        usuario.getRoles().clear();
+        usuario.getRoles().add(rol);
+        usuario.setDebeCambiarClave(true);
+        return usuarioRepository.save(usuario);
+    }
+
     /** Acepta el correo o el usuario (sin @), que corresponde a usuario@ferremas.cl. */
     public static String correoDe(String identificador) {
         String limpio = identificador.trim().toLowerCase();

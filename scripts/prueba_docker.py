@@ -69,6 +69,14 @@ for u in usuarios:
         requests.put(f"{AUTH}/api/auth/usuarios/{u['id']}", headers={'Authorization': f'Bearer {admin}'}, timeout=10,
                      json={'email': u['email'], 'nombre': u['nombre'], 'rol': rol}).raise_for_status()
 
+# El admin crea a alguien del personal: queda con una clave temporal que debe cambiar
+r = requests.post(f'{AUTH}/api/auth/usuarios', headers={'Authorization': f'Bearer {admin}'}, timeout=10,
+                  json={'email': f'contador2.{corrida}@prueba.cl', 'password': clave, 'nombre': 'Contador 2', 'rol': 'CONTADOR'})
+assert r.status_code == 201, r.text
+r = requests.post(f'{AUTH}/api/auth/login', json={'email': f'contador2.{corrida}@prueba.cl', 'password': clave}, timeout=10)
+assert r.json()['rol'] == 'CONTADOR' and r.json()['cambiar_clave'] is True, r.text
+print('El admin crea personal con clave temporal: OK')
+
 cliente = sesion(correo['cliente'], clave)
 r = cliente.post(f'{TIENDA}/pedido_transferencia/', json={'carrito': [{'id': producto, 'cantidad': 2, 'precio_unitario': 1}]})
 datos = r.json()
