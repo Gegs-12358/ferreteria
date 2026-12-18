@@ -27,7 +27,7 @@ function renderProducto(p, categoria) {
     : '/static/imagenes/logo_ferreteria.jpg';
   return `
     <div class="card h-100 shadow-sm product-card">
-      <img src="${imgSrc}" class="card-img-top p-3" alt="${escaparHtml(p.nombre)}" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
+      <img src="${imgSrc}" class="card-img-top p-3" alt="${escaparHtml(p.nombre)}" onerror="this.onerror=null;this.src='/static/imagenes/logo_ferreteria.jpg'">
       <div class="card-body">
         <h5 class="card-title">${escaparHtml(p.nombre)}</h5>
         <p class="card-text">${escaparHtml(p.descripcion)}</p>
@@ -460,10 +460,10 @@ if (contenedorDestacados) {
           ${grupo.map(p => `
             <div class="col-12 col-sm-6 col-md-4 col-lg-3 mb-3">
               <div class="card h-100 mx-auto" style="width: 18rem;">
-                <img src="${p.imagen ? `data:image/jpeg;base64,${p.imagen}` : '/static/imagenes/logo_ferreteria.jpg'}" class="card-img-top" alt="${p.nombre}">
+                <img src="${p.imagen ? `data:image/jpeg;base64,${p.imagen}` : '/static/imagenes/logo_ferreteria.jpg'}" class="card-img-top" alt="${escaparHtml(p.nombre)}">
                 <div class="card-body">
-                  <h5 class="card-title">${p.nombre}</h5>
-                  <p class="card-text">${p.descripcion || ''}</p>
+                  <h5 class="card-title">${escaparHtml(p.nombre)}</h5>
+                  <p class="card-text">${escaparHtml(p.descripcion)}</p>
                   <p class="card-text fw-bold text-primary mb-0">
                     <span class="precio-multi card-text text-success fw-bold fs-4 mb-0"
                       data-precio-clp="${p.precio}"
@@ -764,7 +764,7 @@ document.addEventListener('DOMContentLoaded', function() {
       col.className = 'col-md-6 col-lg-3';
       col.innerHTML = `
         <div class="card h-100 shadow-sm product-card">
-          <img src="${imgSrc}" class="card-img-top p-3" alt="${escaparHtml(p.nombre)}" onerror="this.src='/static/imagenes/logo_ferreteria.jpg'">
+          <img src="${imgSrc}" class="card-img-top p-3" alt="${escaparHtml(p.nombre)}" onerror="this.onerror=null;this.src='/static/imagenes/logo_ferreteria.jpg'">
           <div class="card-body">
             <h5 class="card-title">${p.nombre}</h5>
             <p class="mb-1 text-muted">${p.marca ? p.marca : ''}</p>
