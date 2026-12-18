@@ -103,7 +103,7 @@ services:
       PAGOS_DB_USER: postgres
       PAGOS_DB_PASSWORD: ${DB_PASSWORD}
       PEDIDOS_URL: http://pedidos:8000
-      FRONTEND_URL: http://localhost:8080
+      FRONTEND_URL: ${SITIO_URL:-http://localhost:8080}  # Adonde vuelve el cliente después de pagar
 
   fronted:
     <<: *django

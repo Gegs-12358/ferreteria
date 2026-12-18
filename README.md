@@ -2,143 +2,88 @@
 
 [![Pruebas](https://github.com/Gegs-12358/ferreteria/actions/workflows/pruebas.yml/badge.svg)](https://github.com/Gegs-12358/ferreteria/actions/workflows/pruebas.yml)
 
-Plataforma de e-commerce para una distribuidora de ferretería y construcción, desarrollada como proyecto académico con arquitectura de microservicios. Cada servicio tiene su propia responsabilidad, tecnología y base de datos.
+Tienda en línea para una distribuidora de productos de ferretería y construcción, hecha con microservicios. Proyecto del caso FERREMAS de la asignatura Integración de Plataformas (Duoc UC).
 
-## Arquitectura
+---
 
-| Servicio | Puerto | Tecnología | Responsabilidad |
-|---|---|---|---|
-| `auth` | 8084 | Spring Boot + Spring Security | Autenticación y autorización mediante JWT |
-| `productos` | 8085 | Spring Boot | Gestión del catálogo de productos (CRUD completo con imágenes) |
-| `pedidos_ms` | 8001 | Django + Django REST Framework | Gestión de pedidos de clientes y entre sucursales |
-| `pagos` | 8000 | Django + Django REST Framework | Procesamiento de pagos con Webpay Plus (Transbank) y Stripe |
-| `fronted` | 8080 | Django | Interfaz web que consume los microservicios anteriores |
+## 1. Descripción del proyecto
 
-## Funcionalidades principales
+FERREMAS vende herramientas, materiales de construcción y equipos de seguridad. El caso pide llevar la venta a internet e integrar el sistema con plataformas externas: pago con Webpay, conversión de moneda con los valores del Banco Central y una API de productos documentada.
 
-- **Autenticación segura** con tokens JWT y sistema de roles (ADMIN, VENDEDOR, BODEGUERO, CONTADOR, CLIENTE).
-- **Administrador inicial con su RUT:** el usuario sale de su nombre, la contraseña inicial es el RUT (validado con su dígito verificador) y debe cambiarla antes de usar el sistema.
-- **CRUD completo de productos** (crear, leer, actualizar, eliminar y búsqueda), con carga de imágenes.
-- **Flujo completo de pedidos** con estados diferenciados por rol:
-  - CLIENTE: compra y ve sus pedidos.
-  - VENDEDOR: aprueba, rechaza y despacha pedidos.
-  - BODEGUERO: prepara y entrega pedidos a vendedor.
-  - CONTADOR: confirma pagos por transferencia y registra entregas.
-- **Tres métodos de pago:**
-  - **Webpay Plus** (Transbank) para débito y crédito, como pide el caso. Funciona en el ambiente de integración de Transbank.
-  - Tarjeta internacional con Stripe Checkout.
-  - Transferencia bancaria (con confirmación manual por el Contador).
-- **Conversión de moneda en tiempo real** a USD, EUR y CNY, con los valores del Banco Central de Chile publicados por mindicador.cl.
-- **CRUD de usuarios** con gestión de roles desde panel de administración.
-- **Contacto con un vendedor:** el cliente deja su consulta y los vendedores la ven y la marcan como respondida.
-- **Productos en bodega:** vendedores y bodegueros consultan el stock, con búsqueda y alerta de stock bajo.
-- **Descuento automático de stock** al realizar una compra.
-- **Historial de precios:** cada vez que cambia el precio o la oferta de un producto queda anotado el precio anterior, el nuevo, quién lo cambió y cuándo. El personal lo ve con el botón **Precios** del inventario o haciendo clic en el precio en Bodega.
-- **Newsletter:** el administrador escribe el mensaje, puede sumar la lista de productos en oferta, revisa la vista previa, confirma a cuántos suscriptores va y lo envía. Cada correo va por separado y lleva un enlace para darse de baja (con confirmación, para que un antivirus que abre los enlaces no dé de baja a nadie). Queda registro de cada envío.
-- **Reportes de ventas** para el administrador y el contador: total vendido, ticket promedio, ventas por mes y por medio de pago, productos más vendidos, pedidos por estado y productos con poco stock, filtrados por fechas y descargables en CSV (Excel). Solo cuenta como venta lo que ya se pagó.
+La solución separa el sistema en cinco servicios, cada uno con su tecnología y su base de datos, que se comunican con tokens JWT firmados:
 
-## Flujo de estados de un pedido
+* Catálogo con 25 categorías, búsqueda, ofertas y productos destacados.
+* Carrito con precios en pesos, dólares, euros o yuanes.
+* Pago con **Webpay Plus**, transferencia bancaria o tarjeta internacional (Stripe).
+* Flujo del pedido por rol: pago, aprobación, preparación en bodega, despacho y entrega.
+* Inventario con imágenes, historial de precios y alerta de poco stock.
+* Pedidos entre sucursales.
+* Reportes de ventas y newsletter con las ofertas.
+* Usuarios y roles, auditoría y recuperación de contraseña por correo.
 
-```
-pagado → aprobado (Vendedor) → preparacion (Bodeguero) → entregado_a_vendedor (Bodeguero)
-→ despachado (Vendedor) → entregado (Contador)
+### Perfiles
 
-pago_en_proceso (Webpay o Stripe) → pagado (Transbank o Stripe confirman el pago)
-                                   → cancelado (pago rechazado, cancelado por el cliente o vencido)
+| Rol | Qué puede hacer |
+| --- | --- |
+| **Cliente** | Se registra, compra, paga y sigue sus pedidos. Puede suscribirse al newsletter. |
+| **Vendedor** | Aprueba o rechaza pedidos, los despacha, responde las consultas de los clientes y consulta el stock. |
+| **Bodeguero** | Prepara los pedidos, los entrega al vendedor, mantiene el inventario y registra pedidos entre sucursales. |
+| **Contador** | Confirma los pagos por transferencia, registra las entregas y ve los reportes de ventas. |
+| **Administrador** | Todo lo anterior, más usuarios, newsletter y auditoría. |
 
-pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mismo flujo)
-```
+El administrador inicial se crea con su nombre y su RUT, como pide el caso: entra como `nombre.apellido` con el RUT de contraseña y debe cambiarla antes de usar el sistema.
 
-## Bases de datos
+---
 
-| Servicio | Motor | Base de datos |
-|---|---|---|
-| `auth` | PostgreSQL | `ferremas_auth` |
-| `productos` | MySQL | `productosdb` |
-| `pedidos_ms` | PostgreSQL | `pedidosdb` |
-| `pagos` | PostgreSQL | `pagosbd` |
-| `fronted` | SQLite | local |
+## 2. Estado del proyecto
 
-## Requisitos previos
+Funciona de punta a punta con Docker en un equipo local: los cinco servicios se levantan con un comando y una prueba automática recorre una compra completa (sección 10). **No está publicado en un servidor.**
 
-- Java 17 (recomendado: Eclipse Adoptium Temurin 17)
-- Python 3.11 o superior
-- PostgreSQL 17
-- MySQL 8.x o superior
-- Git
+* Pruebas automáticas: 222, con cobertura sobre 97 % en los cinco servicios.
+* Pagos: Webpay funciona en el ambiente de integración de Transbank; para cobrar de verdad hacen falta las credenciales de un comercio.
+* Moneda: los valores vienen de mindicador.cl, que publica los del Banco Central. Conectar directamente la API oficial del Banco Central queda pendiente (necesita una cuenta en si3.bcentral.cl).
+* Instalación en un servidor con HTTPS: [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+* Historial de cambios: [`docs/CAMBIOS.md`](docs/CAMBIOS.md).
 
-## Seguridad
+---
 
-- `auth` firma un token JWT con el correo y el rol. `productos`, `pedidos_ms`, `pagos` y `fronted` verifican esa firma antes de aceptar a un usuario.
-- El catálogo es público. Crear, editar o eliminar productos exige rol ADMIN o BODEGUERO.
-- Cada cliente ve solo sus pedidos. Los cambios de estado respetan el rol y el orden del flujo.
-- El navegador envía solo el id y la cantidad de cada producto. El precio, el descuento y el total se calculan en `pedidos_ms`.
-- Un pedido con tarjeta queda como `pagado` solo después de que `pagos` lo confirma con Stripe y el monto coincide. Stripe además avisa por webhook firmado, así el pago se registra aunque el cliente cierre la ventana antes de volver. Si el cobro vence o no se puede iniciar, el pedido se cancela.
-- El navegador solo habla con la tienda (`fronted`). El token JWT queda en la sesión del servidor y nunca llega al navegador; la tienda lo agrega al reenviar cada solicitud a `auth` o `productos` (`/api/productos/`, `/api/usuarios/`).
-- Ninguna clave está en el código: los servicios no arrancan si falta `JWT_SECRET`.
-- El registro valida el correo, exige una contraseña de 8 caracteres o más y no permite correos repetidos.
-- **Límite de intentos.** Tras 5 contraseñas malas en 15 minutos, el login se bloquea por cuenta y por IP (sirve contra quien prueba muchas claves en una cuenta y contra quien prueba una clave en muchas cuentas). Cambiar la contraseña tiene el mismo límite; registrarse, 10 por hora; el formulario de contacto, 5 por hora.
-- **Auditoría.** Cada inicio de sesión (bueno, fallido o bloqueado), cierre, registro, cambio de clave, alta/edición/baja de usuarios y productos, cambio de estado de pedido, pago Webpay y mensaje respondido queda con fecha, usuario, rol e IP. El administrador lo revisa en **Auditoría**, con filtros. Las contraseñas nunca se guardan ahí.
-- **Sesión.** Cookie `HttpOnly` y `SameSite=Lax`, de 8 horas como máximo (`SESION_HORAS`). Las páginas no se pueden meter en un iframe ajeno (`X-Frame-Options: DENY`).
-- **HTTPS.** Se enciende desde el `.env` sin tocar código (`SECURE_SSL_REDIRECT`, cookies seguras, HSTS, `USAR_PROXY_HTTPS` detrás de Nginx o Caddy). Ver el bloque comentado en `.env.example`.
-- **Recuperar la contraseña.** En el login, "¿Olvidaste tu contraseña?" envía un enlace por correo que sirve una sola vez y vence en 30 minutos. La respuesta es la misma exista o no la cuenta, así nadie puede averiguar qué correos están registrados. En la base solo queda el hash del enlace, y solo la tienda (con un token de servicio) puede pedirlo a `auth`. Máximo 5 pedidos por hora por correo y por IP. El personal puede tener un **correo personal** (lo pone el admin, o `ADMIN_CORREO_PERSONAL` para el administrador inicial): el enlace llega ahí aunque inicie sesión con `juan.perez`. Sin SMTP en el `.env`, el correo aparece en `docker compose logs fronted`.
-- **Páginas de error propias** (400, 403, 404, 500 y formulario vencido), sin mostrar detalles internos.
+## 3. Pantallas
 
-## Documentación de la API
-
-Con los contenedores levantados, cada servicio de Java publica su documentación interactiva (Swagger / OpenAPI). Ahí se ve cada ruta, qué recibe, qué responde y qué rol exige, y se puede probar desde el navegador:
-
-| Servicio | Documentación | Especificación OpenAPI |
+| Pantalla | Para qué sirve | Roles |
 | --- | --- | --- |
-| `productos` | http://localhost:8085/swagger-ui.html | http://localhost:8085/v3/api-docs |
-| `auth` | http://localhost:8084/swagger-ui.html | http://localhost:8084/v3/api-docs |
+| **Inicio y catálogo** | Ofertas, destacados y las 25 categorías, con búsqueda. | Todos, sin cuenta |
+| **Carrito y pago** | Cantidades, total en la moneda elegida y pago con Webpay, transferencia o tarjeta. Al pagar muestra la boleta. | Cliente |
+| **Mis compras** | Pedidos del cliente con su estado. | Cliente |
+| **Pedidos** | Los pedidos que le toca atender a cada rol, con sus botones (aprobar, preparar, despachar, confirmar pago, registrar entrega). | Vendedor, Bodeguero, Contador |
+| **Pedidos entre sucursales** | Registrar y ver traspasos de productos entre sucursales. | Bodeguero (registra), Vendedor |
+| **Inventario** | Crear, editar y eliminar productos con imagen, oferta y destacado. Botón **Precios** con el historial de cada producto. | Administrador, Bodeguero |
+| **Bodega** | Stock de cada producto con búsqueda y alerta de poco stock. El precio abre el historial de precios. | Vendedor, Bodeguero, Administrador |
+| **Historial de precios** | Cada cambio de precio u oferta: antes, después, variación, quién y cuándo. | Personal |
+| **Contacto y mensajes** | El cliente deja una consulta; los vendedores la ven y la marcan como respondida. | Todos / Vendedor, Administrador |
+| **Reportes** | Ventas, ticket promedio, ventas por mes y medio de pago, más vendidos, pedidos por estado y poco stock, con fechas y descarga CSV. | Administrador, Contador |
+| **Newsletter** | Mensaje con vista previa, lista opcional de ofertas, confirmación y registro de envíos. | Administrador |
+| **Usuarios** | Crear personal con contraseña temporal, editar, cambiar el rol, correo personal y eliminar. | Administrador |
+| **Auditoría** | Quién hizo qué y desde qué IP, con filtros. | Administrador |
+| **Cuenta** | Registro, inicio de sesión, cambio de contraseña y "¿Olvidaste tu contraseña?". | Todos |
 
-Para probar lo protegido (crear, editar o eliminar), haz login en `POST /api/auth/login` de `auth`, copia el `token` y pégalo en el botón **Authorize** de la página de productos.
+---
 
-También hay una colección de **Postman** en [`docs/api/FERREMAS.postman_collection.json`](docs/api/FERREMAS.postman_collection.json): impórtala, corre "Iniciar sesión" con una cuenta ADMIN o BODEGUERO y el token queda guardado para el resto de las solicitudes.
+## 4. Tecnologías
 
-## Pruebas
+| Capa | Tecnología |
+| --- | --- |
+| Servicios en Java | Java 17, Spring Boot 3.5, Spring Security, JPA, springdoc-openapi (Swagger) |
+| Servicios en Python | Python 3.12, Django 5, Django REST Framework, Gunicorn, WhiteNoise |
+| Bases de datos | PostgreSQL 17 (auth, pedidos, pagos), MySQL 8.4 (productos), SQLite (tienda) |
+| Pagos | Webpay Plus REST (Transbank), Stripe Checkout y webhooks |
+| Integraciones | mindicador.cl (valores del Banco Central), correo SMTP |
+| Pantallas | HTML, Bootstrap 5, JavaScript |
+| Infraestructura | Docker Compose, GitHub Actions, Dependabot |
+| Pruebas | JUnit 5, MockMvc, JaCoCo, unittest de Django, coverage.py |
 
-Hay **192 pruebas automáticas**. Usan bases temporales y servicios simulados, así que no tocan los datos del sistema ni cobran nada de verdad. GitHub Actions las corre en cada cambio, y además levanta todo con Docker y recorre una compra completa (`scripts/prueba_docker.py`).
+---
 
-| Servicio | Pruebas | Cobertura de líneas | Cómo correrlas |
-| --- | ---: | ---: | --- |
-| `fronted` (tienda) | 87 | 99,7 % | `python manage.py test` |
-| `pedidos_ms` | 18 | 100 % | `python manage.py test` |
-| `pagos` | 34 | 100 % | `python manage.py test` |
-| `auth` | 37 | 97,0 % | `mvn test` |
-| `productos` | 16 | 96,7 % | `mvn test` |
-
-Cobertura medida el 18/12/2026 con `coverage.py` (Python) y JaCoCo (Java), sin contar migraciones ni la configuración. Cada servicio tiene un mínimo: 95 % en los de Python (`.coveragerc`) y 90 % en los de Java (JaCoCo, en el `pom.xml`). Si un cambio deja código sin probar y la cobertura baja de ese mínimo, GitHub Actions falla. El resumen de cada corrida muestra el porcentaje de los cinco servicios.
-
-Para medirla en tu equipo, con los contenedores levantados:
-
-```bash
-./scripts/cobertura.sh
-```
-
-La primera vez demora unos minutos porque Maven descarga sus librerías.
-
-Las pruebas de la tienda están en `fronted/ferremas_app/tests/`, en una carpeta por tema. Para correr solo un tema o un archivo:
-
-```bash
-docker compose exec fronted python manage.py test ferremas_app.tests.cuentas
-docker compose exec fronted python manage.py test ferremas_app.tests.cuentas.tests_recuperar_clave
-```
-
-| Carpeta | Qué se verifica | Archivos |
-| --- | --- | --- |
-| `cuentas` | Inicio de sesión (el rol sale del token firmado y el token nunca llega al navegador), registro, cambio obligatorio de la clave inicial, recuperar la contraseña por correo (enlace de un solo uso, misma respuesta exista o no la cuenta, correo personal del personal) y bloqueo tras 5 intentos fallidos por cuenta y por IP. | `tests_sesion`, `tests_registro`, `tests_cambio_clave`, `tests_recuperar_clave`, `tests_limite_intentos` |
-| `compras` | Checkout sin precios del navegador, boleta, pedidos entre sucursales, Webpay (pago aprobado, rechazado, anulado), qué pedidos ve cada rol y cada cambio de estado que pide el personal. | `tests_pedidos`, `tests_webpay`, `tests_estados` |
-| `inventario` | El puente hacia productos y usuarios: catálogo público, permisos por rol, imágenes, servicio caído o token vencido. | `tests_puente` |
-| `atencion` | Formulario de contacto, mensajes para vendedores, stock en bodega y menú según el rol. | `tests_contacto_y_bodega` |
-| `seguridad` | Auditoría sin contraseñas y solo para el admin, cabeceras y cookies seguras, HTTPS desde el `.env`, DEBUG apagado, páginas de error propias. | `tests_auditoria`, `tests_configuracion` |
-| `tienda` | Cada categoría del catálogo y las páginas públicas; páginas del personal según el rol. | `tests_paginas` |
-| `sistema` | Qué ve el usuario cuando un servicio no responde, y entradas raras que no deben romper nada. | `tests_servicios_caidos` |
-
-Muchas pruebas recorren una tabla de casos (todas las categorías, todos los roles, todos los cambios de estado). Cada caso se revisa por separado con `subTest`, y si uno falla el informe dice cuál.
-
-## Cómo levantarlo con Docker (recomendado)
+## 5. Cómo ejecutar el proyecto localmente
 
 Necesitas Docker con Docker Compose.
 
@@ -148,6 +93,8 @@ docker compose up --build
 ```
 
 La tienda queda en http://localhost:8080. Al arrancar se crean los roles y el administrador inicial: con `ADMIN_NOMBRE="Juan Pérez"` y `ADMIN_RUT=12.345.678-5`, entra como `juan.perez` con su RUT de contraseña y la tienda le exige cambiarla antes de seguir. Sin `STRIPE_SECRET_KEY` funciona todo menos el pago con tarjeta.
+
+### 5.1 Datos de ejemplo
 
 Para ver la tienda con contenido, carga el catálogo de ejemplo (24 productos con foto, de distintas categorías, algunos en oferta y otros destacados en el inicio):
 
@@ -161,7 +108,7 @@ Con `--con-usuarios` crea `vendedor@ferremas.cl`, `bodeguero@ferremas.cl`, `cont
 
 `scripts/prueba_docker.py` recorre una compra completa contra los servicios levantados y al terminar borra lo que creó. GitHub Actions lo corre en cada cambio. Con `--limpiar-anteriores` borra los datos de prueba que hayan quedado de corridas antiguas.
 
-### Pago con Webpay (Transbank)
+### 5.2 Pago con Webpay (Transbank)
 
 Funciona sin configurar nada: si `WEBPAY_*` está vacío, `pagos` usa el ambiente de integración de Transbank con sus credenciales públicas de prueba. En el carrito elige **Webpay** y paga con los datos de prueba de Transbank:
 
@@ -172,7 +119,7 @@ Funciona sin configurar nada: si `WEBPAY_*` está vacío, `pagos` usa el ambient
 
 El pedido queda pagado solo si Transbank responde `AUTHORIZED` con código `0` y la orden y el monto coinciden con el pedido. Si el cliente cancela, se le acaba el tiempo o el banco rechaza, el pedido se anula. Para producción se cambian `WEBPAY_URL`, `WEBPAY_CODIGO_COMERCIO` y `WEBPAY_LLAVE_SECRETA` por los del comercio.
 
-### Pago con tarjeta y webhook de Stripe (opcional)
+### 5.3 Pago con tarjeta y webhook de Stripe (opcional)
 
 1. En el panel de Stripe, en modo de prueba, copia la clave secreta (`sk_test_...`) a `STRIPE_SECRET_KEY` en `.env`.
 2. Obtén la firma del webhook y cópiala a `STRIPE_WEBHOOK_SECRET`:
@@ -185,9 +132,23 @@ El pedido queda pagado solo si Transbank responde `AUTHORIZED` con código `0` y
    ```
 4. Paga con la tarjeta de prueba `4242 4242 4242 4242`. `docker compose logs stripe` muestra cada aviso con la respuesta de `pagos`.
 
-## Cómo correr el proyecto sin Docker (Windows / PowerShell)
+### 5.4 Comandos útiles
 
-### 0. Crear la clave compartida
+```bash
+docker compose ps                                        # estado de los servicios
+docker compose logs -f fronted                           # registros de la tienda
+docker compose logs fronted | grep restablecer | tail -1 # último enlace para recuperar la contraseña (sin SMTP)
+docker compose exec fronted python manage.py shell -c "from django.core.cache import cache; cache.clear()"  # desbloquear el login
+python3 scripts/prueba_docker.py --limpiar-anteriores    # borrar datos de pruebas antiguas
+./scripts/cobertura.sh                                   # pruebas y cobertura de los cinco servicios
+docker compose down                                      # detener (los datos quedan en los volúmenes)
+```
+
+### 5.5 Sin Docker (Windows / PowerShell)
+
+Requisitos: Java 17, Python 3.11 o superior, PostgreSQL 17, MySQL 8 y Git.
+
+#### 0. Crear la clave compartida
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
@@ -195,7 +156,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 Usa el mismo resultado como `JWT_SECRET` en los cinco servicios y no lo subas al repositorio.
 
-### 1. Configurar variables de entorno
+#### 1. Configurar variables de entorno
 
 **auth:**
 ```powershell
@@ -221,7 +182,7 @@ cd productos
 .\mvnw.cmd spring-boot:run
 ```
 
-### 2. Crear los archivos `.env` para los servicios Django
+#### 2. Crear los archivos `.env` para los servicios Django
 
 **pagos/pagos/.env:**
 ```
@@ -255,7 +216,7 @@ JWT_SECRET=la-clave-del-paso-0
 DJANGO_DEBUG=True
 ```
 
-### 3. Instalar dependencias y migrar
+#### 3. Instalar dependencias y migrar
 
 ```powershell
 # pagos
@@ -274,14 +235,171 @@ pip install -r requirements.txt
 python manage.py migrate && python manage.py runserver 8080
 ```
 
-### 4. Roles y primer administrador
+#### 4. Roles y primer administrador
 
 `auth` crea los roles al arrancar. Con `ADMIN_NOMBRE` y `ADMIN_RUT` crea el administrador inicial (usuario `nombre.apellido`, contraseña = RUT, con cambio obligatorio en el primer inicio de sesión). `ADMIN_EMAIL` y `ADMIN_PASSWORD` crean un administrador con correo, pensado para pruebas automáticas.
 
-## Stack técnico
+---
 
-Spring Boot · Spring Security · JWT · Django · Docker Compose · GitHub Actions · Django REST Framework · Webpay Plus (Transbank) · Stripe API · Indicadores del Banco Central (mindicador.cl) · PostgreSQL · MySQL · Git
+## 6. Arquitectura de la solución
 
-## Estado del proyecto
+```text
+                         ┌──────────────────────────┐
+     Navegador  ───────▶ │  fronted (tienda) :8080  │  Django · sesión con el token JWT
+                         └────┬────────┬────────┬───┘
+                              │        │        │
+             ┌────────────────┘        │        └───────────────┐
+             ▼                         ▼                        ▼
+   ┌───────────────────┐   ┌─────────────────────┐   ┌────────────────────┐
+   │  auth :8084       │   │  productos :8085    │   │  pedidos_ms        │
+   │  Spring Boot      │   │  Spring Boot        │◀──│  Django REST       │
+   │  usuarios, JWT    │   │  catálogo, stock,   │   │  pedidos, estados, │
+   │  PostgreSQL       │   │  historial precios  │   │  reportes          │
+   └───────────────────┘   │  MySQL              │   │  PostgreSQL        │
+                           └─────────────────────┘   └─────────▲──────────┘
+                                                               │
+                                                     ┌─────────┴──────────┐
+                     Transbank · Stripe  ◀────────── │  pagos             │
+                                                     │  Django REST       │
+                                                     │  Webpay, Stripe    │
+                                                     │  PostgreSQL        │
+                                                     └────────────────────┘
+```
 
-Proyecto académico funcional en entorno de desarrollo local. Los cinco servicios se ejecutan y se comunican entre sí. Implementa un flujo completo de e-commerce con roles diferenciados, tres métodos de pago (Webpay, Stripe y transferencia) y conversión de divisas en tiempo real.
+* El navegador solo habla con la tienda. La tienda guarda el token en la sesión del servidor y lo agrega al llamar a los demás servicios.
+* `auth` firma los tokens; los otros cuatro servicios verifican la firma con la misma clave (`JWT_SECRET`) y deciden los permisos según el rol.
+* Entre servicios se usa un token de rol `SERVICIO` de un minuto (por ejemplo, `pedidos_ms` descuenta stock en `productos` y `pagos` marca pedidos como pagados).
+
+| Servicio | Puerto | Base de datos |
+| --- | --- | --- |
+| `fronted` | 8080 | SQLite |
+| `auth` | 8084 | PostgreSQL `ferremas_auth` |
+| `productos` | 8085 | MySQL `productosdb` |
+| `pedidos_ms` | interno | PostgreSQL `pedidosdb` |
+| `pagos` | interno | PostgreSQL `pagosbd` |
+
+### Flujo de estados de un pedido
+
+```
+pago_en_proceso (Webpay o Stripe) → pagado (Transbank o Stripe confirman el pago)
+                                   → cancelado (pago rechazado, cancelado por el cliente o vencido)
+pendiente_pago (transferencia)     → aprobado (el Contador confirma el pago)
+
+pagado → aprobado (Vendedor) → preparacion (Bodeguero) → entregado_a_vendedor (Bodeguero)
+       → despachado (Vendedor) → entregado (Contador)
+```
+
+El stock se descuenta una sola vez, al confirmarse el pago.
+
+---
+
+## 7. Estructura del repositorio
+
+```text
+ferreteria/
+├── auth/                 Usuarios, roles, login y JWT (Spring Boot)
+├── productos/            Catálogo, stock e historial de precios (Spring Boot)
+├── pedidos_ms/           Pedidos, estados y reportes (Django REST)
+├── pagos/                Webpay, Stripe y su webhook (Django REST)
+├── fronted/              Tienda: pantallas y puente hacia los servicios (Django)
+│   └── ferremas_app/tests/   Pruebas de la tienda, una carpeta por tema
+├── docker/               Dockerfiles y script que crea las bases
+├── docs/
+│   ├── api/              Colección de Postman
+│   ├── CAMBIOS.md        Historial de cambios
+│   └── DESPLIEGUE.md     Instalación en un servidor con HTTPS
+├── scripts/
+│   ├── prueba_docker.py  Recorre una compra completa contra los servicios levantados
+│   ├── datos_demo.py     Catálogo de ejemplo y una cuenta por rol
+│   └── cobertura.sh      Pruebas y cobertura de los cinco servicios
+├── docker-compose.yml
+└── .env.example          Variables de configuración, comentadas
+```
+
+---
+
+## 8. Seguridad
+
+- `auth` firma un token JWT con el correo y el rol. `productos`, `pedidos_ms`, `pagos` y `fronted` verifican esa firma antes de aceptar a un usuario.
+- El catálogo es público. Crear, editar o eliminar productos exige rol ADMIN o BODEGUERO.
+- Cada cliente ve solo sus pedidos. Los cambios de estado respetan el rol y el orden del flujo.
+- El navegador envía solo el id y la cantidad de cada producto. El precio, el descuento y el total se calculan en `pedidos_ms`.
+- Un pedido con tarjeta queda como `pagado` solo después de que `pagos` lo confirma con Stripe y el monto coincide. Stripe además avisa por webhook firmado, así el pago se registra aunque el cliente cierre la ventana antes de volver. Si el cobro vence o no se puede iniciar, el pedido se cancela.
+- El navegador solo habla con la tienda (`fronted`). El token JWT queda en la sesión del servidor y nunca llega al navegador; la tienda lo agrega al reenviar cada solicitud a `auth` o `productos` (`/api/productos/`, `/api/usuarios/`).
+- Ninguna clave está en el código: los servicios no arrancan si falta `JWT_SECRET`.
+- El registro valida el correo, exige una contraseña de 8 caracteres o más y no permite correos repetidos.
+- **Límite de intentos.** Tras 5 contraseñas malas en 15 minutos, el login se bloquea por cuenta y por IP (sirve contra quien prueba muchas claves en una cuenta y contra quien prueba una clave en muchas cuentas). Cambiar la contraseña tiene el mismo límite; registrarse, 10 por hora; el formulario de contacto, 5 por hora.
+- **Auditoría.** Cada inicio de sesión (bueno, fallido o bloqueado), cierre, registro, cambio de clave, alta/edición/baja de usuarios y productos, cambio de estado de pedido, pago Webpay y mensaje respondido queda con fecha, usuario, rol e IP. El administrador lo revisa en **Auditoría**, con filtros. Las contraseñas nunca se guardan ahí.
+- **Sesión.** Cookie `HttpOnly` y `SameSite=Lax`, de 8 horas como máximo (`SESION_HORAS`). Las páginas no se pueden meter en un iframe ajeno (`X-Frame-Options: DENY`).
+- **HTTPS.** Se enciende desde el `.env` sin tocar código (`SECURE_SSL_REDIRECT`, cookies seguras, HSTS, `USAR_PROXY_HTTPS` detrás de Nginx o Caddy). Ver el bloque comentado en `.env.example`.
+- **Recuperar la contraseña.** En el login, "¿Olvidaste tu contraseña?" envía un enlace por correo que sirve una sola vez y vence en 30 minutos. La respuesta es la misma exista o no la cuenta, así nadie puede averiguar qué correos están registrados. En la base solo queda el hash del enlace, y solo la tienda (con un token de servicio) puede pedirlo a `auth`. Máximo 5 pedidos por hora por correo y por IP. El personal puede tener un **correo personal** (lo pone el admin, o `ADMIN_CORREO_PERSONAL` para el administrador inicial): el enlace llega ahí aunque inicie sesión con `juan.perez`. Sin SMTP en el `.env`, el correo aparece en `docker compose logs fronted`.
+- **Newsletter.** Cada suscriptor recibe su propio correo (nadie ve las direcciones de los demás) con un enlace firmado para darse de baja; la baja se confirma con un botón y solo la tienda, con su token de servicio, puede pedirla a `auth`.
+- **Páginas de error propias** (400, 403, 404, 500 y formulario vencido), sin mostrar detalles internos.
+
+---
+
+## 9. Documentación de la API
+
+Con los contenedores levantados, cada servicio de Java publica su documentación interactiva (Swagger / OpenAPI). Ahí se ve cada ruta, qué recibe, qué responde y qué rol exige, y se puede probar desde el navegador:
+
+| Servicio | Documentación | Especificación OpenAPI |
+| --- | --- | --- |
+| `productos` | http://localhost:8085/swagger-ui.html | http://localhost:8085/v3/api-docs |
+| `auth` | http://localhost:8084/swagger-ui.html | http://localhost:8084/v3/api-docs |
+
+Para probar lo protegido (crear, editar o eliminar), haz login en `POST /api/auth/login` de `auth`, copia el `token` y pégalo en el botón **Authorize** de la página de productos.
+
+También hay una colección de **Postman** en [`docs/api/FERREMAS.postman_collection.json`](docs/api/FERREMAS.postman_collection.json): impórtala, corre "Iniciar sesión" con una cuenta ADMIN o BODEGUERO y el token queda guardado para el resto de las solicitudes.
+
+---
+
+## 10. Pruebas automatizadas
+
+Hay **222 pruebas automáticas**. Usan bases temporales y servicios simulados, así que no tocan los datos del sistema ni cobran nada de verdad. GitHub Actions las corre en cada cambio, y además levanta todo con Docker y recorre una compra completa (`scripts/prueba_docker.py`): pago con Webpay, flujo de estados, inventario, reportes, historial de precios, newsletter y recuperación de contraseña.
+
+| Servicio | Pruebas | Cobertura de líneas | Cómo correrlas |
+| --- | ---: | ---: | --- |
+| `fronted` (tienda) | 107 | 99,6 % | `python manage.py test` |
+| `pedidos_ms` | 22 | 100 % | `python manage.py test` |
+| `pagos` | 34 | 100 % | `python manage.py test` |
+| `auth` | 37 | 97,1 % | `mvn test` |
+| `productos` | 22 | 97,3 % | `mvn test` |
+
+Cobertura medida el 18/12/2026 con `coverage.py` (Python) y JaCoCo (Java), sin contar migraciones ni la configuración. Cada servicio tiene un mínimo: 95 % en los de Python (`.coveragerc`) y 90 % en los de Java (JaCoCo, en el `pom.xml`). Si un cambio deja código sin probar y la cobertura baja de ese mínimo, GitHub Actions falla. El resumen de cada corrida muestra el porcentaje de los cinco servicios.
+
+Para medirla en tu equipo, con los contenedores levantados:
+
+```bash
+./scripts/cobertura.sh
+```
+
+La primera vez demora unos minutos porque Maven descarga sus librerías.
+
+Las pruebas de la tienda están en `fronted/ferremas_app/tests/`, en una carpeta por tema. Para correr solo un tema o un archivo:
+
+```bash
+docker compose exec fronted python manage.py test ferremas_app.tests.cuentas
+docker compose exec fronted python manage.py test ferremas_app.tests.cuentas.tests_recuperar_clave
+```
+
+| Carpeta | Qué se verifica | Archivos |
+| --- | --- | --- |
+| `cuentas` | Inicio de sesión (el rol sale del token firmado y el token nunca llega al navegador), registro, cambio obligatorio de la clave inicial, recuperar la contraseña por correo (enlace de un solo uso, misma respuesta exista o no la cuenta, correo personal del personal) y bloqueo tras 5 intentos fallidos por cuenta y por IP. | `tests_sesion`, `tests_registro`, `tests_cambio_clave`, `tests_recuperar_clave`, `tests_limite_intentos` |
+| `compras` | Checkout sin precios del navegador, boleta, pedidos entre sucursales, Webpay (pago aprobado, rechazado, anulado), qué pedidos ve cada rol, cada cambio de estado que pide el personal y los reportes de ventas (montos, CSV, poco stock). | `tests_pedidos`, `tests_webpay`, `tests_estados`, `tests_reportes` |
+| `inventario` | El puente hacia productos y usuarios: catálogo público, permisos por rol, imágenes, servicio caído o token vencido. Historial de precios. | `tests_puente`, `tests_historial_precios` |
+| `atencion` | Formulario de contacto, mensajes para vendedores, stock en bodega, menú según el rol y newsletter (vista previa, confirmación, un correo por suscriptor, baja con enlace firmado). | `tests_contacto_y_bodega`, `tests_newsletter` |
+| `seguridad` | Auditoría sin contraseñas y solo para el admin, cabeceras y cookies seguras, HTTPS desde el `.env`, DEBUG apagado, páginas de error propias. | `tests_auditoria`, `tests_configuracion` |
+| `tienda` | Cada categoría del catálogo y las páginas públicas; páginas del personal según el rol. | `tests_paginas` |
+| `sistema` | Qué ve el usuario cuando un servicio no responde, y entradas raras que no deben romper nada. | `tests_servicios_caidos` |
+
+Muchas pruebas recorren una tabla de casos (todas las categorías, todos los roles, todos los cambios de estado). Cada caso se revisa por separado con `subTest`, y si uno falla el informe dice cuál.
+
+Lo que las pruebas automáticas no cubren: el JavaScript de las pantallas (carrito, conversión de moneda) se revisa a mano en el navegador.
+
+---
+
+## 11. Licencia
+
+Copyright (C) 2026 Gabriel Eduardo González Soto. Todos los derechos reservados.
+
+Este repositorio es público para que se pueda revisar, pero no tiene una licencia de uso: no se puede copiar, modificar ni distribuir el código sin autorización.

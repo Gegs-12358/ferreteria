@@ -218,7 +218,7 @@ else:
     assert bajas, 'El newsletter del cliente no apareció en los logs'
     r = enviar_formulario(requests.Session(), bajas[0], {})
     assert 'ya no recibirá más correos' in r.text, r.text[:300]
-    print(f'Newsletter a {cantidad} suscriptores y baja con el enlace del correo: OK')
+    print(f"Newsletter a {cantidad} suscriptor{'' if cantidad == '1' else 'es'} y baja con el enlace del correo: OK")
 
 # Recuperar la contraseña: sin SMTP en el .env, el correo queda en los logs de la tienda
 assert requests.post(f'{AUTH}/api/auth/recuperar', json={'email': correo['cliente']}, timeout=10).status_code == 403
