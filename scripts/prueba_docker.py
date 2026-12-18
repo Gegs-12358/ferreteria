@@ -48,8 +48,9 @@ for url in (f'{TIENDA}/', f'{PRODUCTOS}/productos', f'{AUTH}/api/auth/login'):
     esperar(url)
 
 admin = token(os.environ['ADMIN_EMAIL'], os.environ['ADMIN_PASSWORD'])
-r = requests.post(f'{PRODUCTOS}/productos', headers={'Authorization': f'Bearer {admin}'}, timeout=10, data={
-    'nombre': 'Martillo de prueba', 'precio': '10000', 'stock': '5', 'estado': 'activo', 'categoriaId': '1'})
+campos = {'nombre': 'Martillo de prueba', 'precio': '10000', 'stock': '5', 'estado': 'activo', 'categoriaId': '1'}
+r = requests.post(f'{PRODUCTOS}/productos', headers={'Authorization': f'Bearer {admin}'}, timeout=10,
+                  files={k: (None, v) for k, v in campos.items()})  # el controlador recibe multipart/form-data
 r.raise_for_status()
 producto = r.json()['id']
 print('Producto creado por el administrador:', producto)
