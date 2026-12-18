@@ -8,15 +8,18 @@
   <div class="alert alert-success">{{ mensaje }}</div>
   <p class="text-center"><a href="{% url 'iniciar_sesion' %}" class="fw-bold">Volver a iniciar sesión</a></p>
   {% else %}
-  <p class="text-center text-muted">Escribe el correo de tu cuenta y te enviaremos un enlace para crear una contraseña nueva.</p>
+  <p class="text-center text-muted">Escribe tu correo o tu usuario y te enviaremos un enlace al correo de tu cuenta.</p>
   {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
   <form method="post" class="card shadow-sm p-4">
     {% csrf_token %}
     <div class="mb-3">
-      <label for="email" class="form-label fw-bold">Correo</label>
-      <input type="text" class="form-control" id="email" name="email" autocomplete="username" required
-             placeholder="tucorreo@ejemplo.cl">
-      <div class="form-text">El personal de FERREMAS puede escribir solo su usuario (por ejemplo, juan.perez).</div>
+      <label for="email" class="form-label fw-bold">Correo o usuario</label>
+      <input type="text" class="form-control" id="email" name="email" autocomplete="username" required>
+      <div class="form-text">
+        Clientes: el correo con que te registraste.<br>
+        Personal de FERREMAS: tu usuario (el mismo con que inicias sesión). Si tu cuenta no tiene un correo real,
+        pídele al administrador una contraseña temporal.
+      </div>
     </div>
     <button type="submit" class="btn btn-primary w-100">Enviar enlace</button>
   </form>
