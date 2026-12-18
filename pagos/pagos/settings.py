@@ -155,3 +155,10 @@ PEDIDOS_URL = os.environ.get('PEDIDOS_URL', 'http://localhost:8001')
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:8080')
 # Firma de los avisos de Stripe (whsec_...). Sin ella el webhook responde 503.
 STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', '')
+
+# Webpay Plus (Transbank). Si no se definen, se usa el ambiente de integración con las credenciales
+# de prueba que Transbank publica para todos. En producción van las del comercio, en el .env.
+WEBPAY_URL = os.environ.get('WEBPAY_URL') or 'https://webpay3gint.transbank.cl'
+WEBPAY_CODIGO_COMERCIO = os.environ.get('WEBPAY_CODIGO_COMERCIO') or '597055555532'
+WEBPAY_LLAVE_SECRETA = (os.environ.get('WEBPAY_LLAVE_SECRETA')
+                        or '579B532A7440BB0C9079DED94D31EA1615BACEB56610332264630D42D0A36B1C')

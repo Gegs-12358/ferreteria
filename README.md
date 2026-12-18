@@ -11,7 +11,7 @@ Plataforma de e-commerce para una distribuidora de ferretería y construcción, 
 | `auth` | 8084 | Spring Boot + Spring Security | Autenticación y autorización mediante JWT |
 | `productos` | 8085 | Spring Boot | Gestión del catálogo de productos (CRUD completo con imágenes) |
 | `pedidos_ms` | 8001 | Django + Django REST Framework | Gestión de pedidos de clientes y entre sucursales |
-| `pagos` | 8000 | Django + Django REST Framework | Procesamiento de pagos (Stripe y transferencia bancaria) |
+| `pagos` | 8000 | Django + Django REST Framework | Procesamiento de pagos con Webpay Plus (Transbank) y Stripe |
 | `fronted` | 8080 | Django | Interfaz web que consume los microservicios anteriores |
 
 ## Funcionalidades principales
@@ -24,8 +24,9 @@ Plataforma de e-commerce para una distribuidora de ferretería y construcción, 
   - VENDEDOR: aprueba, rechaza y despacha pedidos.
   - BODEGUERO: prepara y entrega pedidos a vendedor.
   - CONTADOR: confirma pagos por transferencia y registra entregas.
-- **Dos métodos de pago:**
-  - Tarjeta de débito/crédito via Stripe Checkout.
+- **Tres métodos de pago:**
+  - **Webpay Plus** (Transbank) para débito y crédito, como pide el caso. Funciona en el ambiente de integración de Transbank.
+  - Tarjeta internacional con Stripe Checkout.
   - Transferencia bancaria (con confirmación manual por el Contador).
 - **Conversión de moneda en tiempo real** a USD, EUR y CNY, con los valores del Banco Central de Chile publicados por mindicador.cl.
 - **CRUD de usuarios** con gestión de roles desde panel de administración.
@@ -39,7 +40,8 @@ Plataforma de e-commerce para una distribuidora de ferretería y construcción, 
 pagado → aprobado (Vendedor) → preparacion (Bodeguero) → entregado_a_vendedor (Bodeguero)
 → despachado (Vendedor) → entregado (Contador)
 
-pago_en_proceso (tarjeta) → pagado (Stripe confirma el pago)
+pago_en_proceso (Webpay o Stripe) → pagado (Transbank o Stripe confirman el pago)
+                                   → cancelado (pago rechazado, cancelado por el cliente o vencido)
 
 pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mismo flujo)
 ```
@@ -89,6 +91,17 @@ docker compose up --build
 La tienda queda en http://localhost:8080. Al arrancar se crean los roles y el administrador inicial: con `ADMIN_NOMBRE="Juan Pérez"` y `ADMIN_RUT=12.345.678-5`, entra como `juan.perez` con su RUT de contraseña y la tienda le exige cambiarla antes de seguir. Sin `STRIPE_SECRET_KEY` funciona todo menos el pago con tarjeta.
 
 `scripts/prueba_docker.py` recorre una compra completa contra los servicios levantados. GitHub Actions lo corre en cada cambio.
+
+### Pago con Webpay (Transbank)
+
+Funciona sin configurar nada: si `WEBPAY_*` está vacío, `pagos` usa el ambiente de integración de Transbank con sus credenciales públicas de prueba. En el carrito elige **Webpay** y paga con los datos de prueba de Transbank:
+
+| Dato | Valor |
+|---|---|
+| Tarjeta Visa | `4051 8856 0044 6623`, CVV `123`, cualquier fecha futura |
+| Autenticación del banco | RUT `11.111.111-1`, clave `123` |
+
+El pedido queda pagado solo si Transbank responde `AUTHORIZED` con código `0` y la orden y el monto coinciden con el pedido. Si el cliente cancela, se le acaba el tiempo o el banco rechaza, el pedido se anula. Para producción se cambian `WEBPAY_URL`, `WEBPAY_CODIGO_COMERCIO` y `WEBPAY_LLAVE_SECRETA` por los del comercio.
 
 ### Pago con tarjeta y webhook de Stripe (opcional)
 
@@ -198,8 +211,8 @@ python manage.py migrate && python manage.py runserver 8080
 
 ## Stack técnico
 
-Spring Boot · Spring Security · JWT · Django · Docker Compose · GitHub Actions · Django REST Framework · Stripe API · API Banco Central de Chile · PostgreSQL · MySQL · Git
+Spring Boot · Spring Security · JWT · Django · Docker Compose · GitHub Actions · Django REST Framework · Webpay Plus (Transbank) · Stripe API · Indicadores del Banco Central (mindicador.cl) · PostgreSQL · MySQL · Git
 
 ## Estado del proyecto
 
-Proyecto académico funcional en entorno de desarrollo local. Los cinco servicios se ejecutan y se comunican entre sí. Implementa un flujo completo de e-commerce con roles diferenciados, dos métodos de pago y conversión de divisas en tiempo real.
+Proyecto académico funcional en entorno de desarrollo local. Los cinco servicios se ejecutan y se comunican entre sí. Implementa un flujo completo de e-commerce con roles diferenciados, tres métodos de pago (Webpay, Stripe y transferencia) y conversión de divisas en tiempo real.

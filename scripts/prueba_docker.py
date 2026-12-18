@@ -78,6 +78,12 @@ assert r.json()['rol'] == 'CONTADOR' and r.json()['cambiar_clave'] is True, r.te
 print('El admin crea personal con clave temporal: OK')
 
 cliente = sesion(correo['cliente'], clave)
+
+# Webpay: el pedido pide un token real al ambiente de integración de Transbank
+r = cliente.post(f'{TIENDA}/webpay_checkout/', json={'carrito': [{'id': producto, 'cantidad': 1}]})
+assert r.status_code == 200, f'Webpay no respondió: {r.text}'
+assert 'webpay3gint.transbank.cl' in r.json()['webpay_url'] and r.json()['token'], r.text
+print('Webpay entrega el token de pago (ambiente de integración de Transbank): OK')
 r = cliente.post(f'{TIENDA}/pedido_transferencia/', json={'carrito': [{'id': producto, 'cantidad': 2, 'precio_unitario': 1}]})
 datos = r.json()
 assert r.status_code == 200 and float(datos['total']) == 20000, datos

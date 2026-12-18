@@ -1,4 +1,5 @@
 import json
+from urllib.parse import urlencode
 
 import jwt
 import requests
@@ -6,6 +7,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .forms import ContactoForm
@@ -181,7 +183,11 @@ def pago_exitoso(request):
         mensaje = 'No pudimos confirmar el pago. Revisa "Mis compras" antes de intentarlo otra vez.'
         return render(request, 'HTML/pedidos/pago_error.html',
                       {'mensaje': error_de(resp, mensaje) if resp is not None else mensaje}, status=402)
-    pedido = resp.json()['pedido']
+    return mostrar_boleta(request, resp.json()['pedido'])
+
+
+def mostrar_boleta(request, pedido):
+    """Detalle de la compra pagada, con los datos que guardó pedidos_ms (no los del navegador)."""
     return render(request, 'HTML/pedidos/pago_exitoso.html', {'detalle_pago': {
         'carrito': [{'id': p['codigo'], 'name': p['nombre'], 'price': p['precio_unitario'], 'cantidad': p['cantidad']}
                     for p in pedido['productos']],
@@ -483,3 +489,55 @@ def cambiar_clave(request):
                 error = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
     return render(request, 'HTML/usuarios/cambiar_clave.html', {
         'error': error, 'obligatorio': request.session.get('cambiar_clave', False)})
+
+
+# WEBPAY PLUS (Transbank)
+PARAMETROS_WEBPAY = ('token_ws', 'TBK_TOKEN', 'TBK_ORDEN_COMPRA', 'TBK_ID_SESION')
+
+
+@require_POST
+def webpay_checkout(request):
+    """Registra el pedido y le pide a pagos el token de Webpay. El navegador lo envía a Transbank."""
+    pedido, error = crear_pedido(request, 'webpay')
+    if error:
+        return error
+    try:
+        resp = llamar(request, 'POST', f'{settings.PAGOS_URL}/pagos/webpay/iniciar/', json={'pedido_id': pedido['id']},
+                      timeout=30)
+    except requests.RequestException:
+        return JsonResponse({'error': 'No se pudo iniciar el pago. Intenta de nuevo.'}, status=502)
+    if resp.status_code != 200:
+        return JsonResponse({'error': error_de(resp, 'No se pudo iniciar el pago')}, status=502)
+    datos = resp.json()
+    return JsonResponse({'webpay_url': datos['url'], 'token': datos['token']})
+
+
+@csrf_exempt  # Transbank devuelve al cliente desde su sitio; no puede traer nuestro token CSRF
+def webpay_retorno(request):
+    """Webpay devuelve aquí al cliente: con token_ws si pagó, o con TBK_* si canceló o se le acabó el tiempo."""
+    if request.method == 'POST':
+        # La cookie de sesión no viaja en un POST que viene de otro sitio: se repite como GET, que sí la lleva
+        datos = {k: request.POST[k] for k in PARAMETROS_WEBPAY if request.POST.get(k)}
+        return redirect(f"{request.path}?{urlencode(datos)}")
+    if not request.session.get('jwt'):
+        return render(request, 'HTML/pedidos/pago_error.html',
+                      {'mensaje': 'Tu sesión venció durante el pago. Inicia sesión y revisa "Mis compras".'}, status=401)
+    token = request.GET.get('token_ws')
+    orden = request.GET.get('TBK_ORDEN_COMPRA')
+    try:
+        if token and not request.GET.get('TBK_TOKEN'):
+            resp = llamar(request, 'POST', f'{settings.PAGOS_URL}/pagos/webpay/confirmar/', json={'token': token}, timeout=30)
+            if resp.status_code == 200:
+                return mostrar_boleta(request, resp.json()['pedido'])
+            return render(request, 'HTML/pedidos/pago_error.html',
+                          {'mensaje': error_de(resp, 'No pudimos confirmar el pago.')}, status=402)
+        if orden:
+            llamar(request, 'POST', f'{settings.PAGOS_URL}/pagos/webpay/anular/', json={'orden': orden}, timeout=30)
+            return render(request, 'HTML/pedidos/pago_error.html', {
+                'mensaje': 'El pago no se completó (lo cancelaste o se acabó el tiempo). El pedido quedó anulado; '
+                           'puedes volver a intentarlo desde el carrito.'})
+    except (requests.RequestException, ValueError, KeyError):
+        return render(request, 'HTML/pedidos/pago_error.html',
+                      {'mensaje': 'No pudimos confirmar el pago. Revisa "Mis compras" antes de intentarlo otra vez.'},
+                      status=502)
+    return redirect('pago_erroneo')

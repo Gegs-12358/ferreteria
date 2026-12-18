@@ -28,7 +28,7 @@ TRANSICIONES = {
 # Al recibir el pago se descuenta el stock: Stripe confirmado o transferencia revisada por el contador
 CONFIRMAN_PAGO = {('pago_en_proceso', 'pagado'), ('pendiente_pago', 'aprobado')}
 
-ESTADO_INICIAL = {'stripe': 'pago_en_proceso', 'transferencia': 'pendiente_pago'}
+ESTADO_INICIAL = {'webpay': 'pago_en_proceso', 'stripe': 'pago_en_proceso', 'transferencia': 'pendiente_pago'}
 
 
 def _entero(valor):

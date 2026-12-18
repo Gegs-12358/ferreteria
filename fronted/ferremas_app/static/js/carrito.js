@@ -410,7 +410,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
       }
       const metodoPago = document.getElementById('metodo-pago').value;
-      const rutas = { stripe: '/stripe_checkout/', transferencia: '/pedido_transferencia/' };
+      const rutas = { webpay: '/webpay_checkout/', stripe: '/stripe_checkout/', transferencia: '/pedido_transferencia/' };
       if (!rutas[metodoPago]) return;
 
       btnPagarStripe.disabled = true;
@@ -426,6 +426,18 @@ document.addEventListener('DOMContentLoaded', function () {
           window.location.href = '/iniciar_sesion/';
         } else if (!resp.ok) {
           alert('Error: ' + (data.error || 'intenta de nuevo'));
+        } else if (data.webpay_url) {
+          // Webpay recibe el token por un formulario POST (así lo pide Transbank)
+          const form = document.createElement('form');
+          form.method = 'POST';
+          form.action = data.webpay_url;
+          const campo = document.createElement('input');
+          campo.type = 'hidden';
+          campo.name = 'token_ws';
+          campo.value = data.token;
+          form.appendChild(campo);
+          document.body.appendChild(form);
+          form.submit(); // El carrito se vacía recién en la página de pago exitoso
         } else if (data.url) {
           window.location.href = data.url; // Stripe Checkout
         } else {

@@ -115,6 +115,13 @@ class PedidosTests(APITestCase):
             self.como(rol)
             self.assertEqual(self.cambiar(self.pedido(desde), hasta).status_code, 409, (rol, desde, hasta))
 
+    def test_cada_medio_de_pago_parte_en_su_estado(self, _):
+        self.como('CLIENTE')
+        for tipo, estado in (('webpay', 'pago_en_proceso'), ('stripe', 'pago_en_proceso'), ('transferencia', 'pendiente_pago')):
+            resp = self.crear([{'id': 1, 'cantidad': 1}], tipo_pago=tipo)
+            self.assertEqual(resp.status_code, 201, tipo)
+            self.assertEqual(PedidoCliente.objects.get(id=resp.json()['id']).estado, estado, tipo)
+
     @patch('pedidos.servicios.requests.post')
     def test_pagos_cancela_un_cobro_que_no_partio_sin_tocar_el_stock(self, post, _):
         self.como('SERVICIO')

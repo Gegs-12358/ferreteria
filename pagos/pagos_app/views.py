@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from rest_framework.permissions import AllowAny
 
+from . import webpay
 from .autenticacion import token_de_servicio
 from .models import TransaccionPago
 
@@ -24,14 +25,14 @@ def leer_pedido(pedido_id, token):
     return resp.json() if resp.status_code == 200 else None
 
 
-def marcar_pagado(pedido_id, session_id):
+def marcar_pagado(pedido_id, referencia, datos_pago=None):
     """Pasa el pedido a 'pagado'. Si ya lo hizo otra confirmación (409), no se repite."""
     resp = requests.patch(f'{settings.PEDIDOS_URL}/api/pedidos_cliente/{pedido_id}/',
-                          json={'estado': 'pagado', 'datos_pago': {'stripe_session': session_id}},
+                          json={'estado': 'pagado', 'datos_pago': datos_pago or {'stripe_session': referencia}},
                           headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=15)
     if resp.status_code not in (200, 409):
         resp.raise_for_status()
-    TransaccionPago.objects.filter(stripe_payment_intent=session_id).update(estado='pagado')
+    TransaccionPago.objects.filter(referencia=referencia).update(estado='pagado')
 
 
 def cancelar_pedido(pedido_id):
@@ -93,7 +94,8 @@ class CrearCheckoutStripe(APIView):
         except requests.RequestException:
             log.exception('No se pudo leer el pedido %s', pedido_id)
             return Response({'error': 'No se pudo iniciar el pago. Intenta de nuevo.'}, status=502)
-        TransaccionPago.objects.create(stripe_payment_intent=sesion.id, monto=total, email_cliente=request.user.email)
+        TransaccionPago.objects.create(proveedor='stripe', referencia=sesion.id, pedido_id=pedido_id, monto=total,
+                                       email_cliente=request.user.email)
         return Response({'url': sesion.url})
 
 
@@ -127,6 +129,94 @@ class ConfirmarPago(APIView):
             log.exception('No se pudo confirmar el pago %s', session_id)
             return Response({'error': 'No se pudo confirmar el pago. Recarga la página.'}, status=502)
         return Response({'pedido': pedido})
+
+
+class IniciarWebpay(APIView):
+    """Crea el cobro en Webpay a partir de un pedido guardado. El monto sale del pedido, nunca del navegador."""
+
+    def post(self, request):
+        try:
+            pedido_id = int(request.data.get('pedido_id'))
+        except (TypeError, ValueError):
+            return Response({'error': 'Falta el pedido'}, status=400)
+        try:
+            pedido = leer_pedido(pedido_id, request.auth)
+        except requests.RequestException:
+            return Response({'error': 'No se pudo leer el pedido. Intenta de nuevo.'}, status=502)
+        if not pedido or pedido['usuario'] != request.user.email:
+            return Response({'error': 'Pedido no encontrado'}, status=404)
+        if pedido['estado'] != 'pago_en_proceso' or pedido.get('tipo_pago') != 'webpay':
+            return Response({'error': 'Este pedido no está esperando un pago con Webpay'}, status=409)
+        monto = int(float(pedido['total']))
+        try:
+            token, url = webpay.crear(pedido_id, monto, f'{settings.FRONTEND_URL}/webpay/retorno/')
+        except webpay.ErrorWebpay:
+            log.exception('No se pudo crear el cobro Webpay del pedido %s', pedido_id)
+            cancelar_pedido(pedido_id)
+            return Response({'error': 'Webpay no está disponible ahora. Intenta de nuevo o paga por transferencia.'},
+                            status=502)
+        TransaccionPago.objects.create(proveedor='webpay', referencia=token, pedido_id=pedido_id, monto=monto,
+                                       email_cliente=request.user.email)
+        return Response({'url': url, 'token': token})
+
+
+class ConfirmarWebpay(APIView):
+    """El cliente vuelve de Webpay con token_ws: se confirma con Transbank y solo entonces se marca pagado."""
+
+    def post(self, request):
+        token = request.data.get('token')
+        if not isinstance(token, str) or not token:
+            return Response({'error': 'Falta el token de pago'}, status=400)
+        transaccion = TransaccionPago.objects.filter(proveedor='webpay', referencia=token,
+                                                     email_cliente=request.user.email).first()
+        if transaccion is None:
+            return Response({'error': 'Pago no encontrado'}, status=404)
+        pedido_id = transaccion.pedido_id
+        try:
+            if transaccion.estado == 'pagado':  # Recargar la página no vuelve a confirmar
+                return Response({'pedido': leer_pedido(pedido_id, request.auth)})
+            try:
+                resultado = webpay.confirmar(token)
+            except webpay.ErrorWebpay as exc:
+                if exc.estado is None or exc.estado >= 500:
+                    raise
+                resultado = {}  # 4xx: token vencido, ya confirmado o rechazado por Transbank
+            pedido = leer_pedido(pedido_id, request.auth)
+            if pedido and webpay.aprobada(resultado, pedido_id, int(float(pedido['total']))):
+                marcar_pagado(pedido_id, token, {'webpay_token': token,
+                                                 'autorizacion': resultado.get('authorization_code'),
+                                                 'tarjeta': (resultado.get('card_detail') or {}).get('card_number')})
+                return Response({'pedido': leer_pedido(pedido_id, request.auth) or pedido})
+            if pedido and pedido.get('estado') == 'pagado':  # Otra confirmación llegó primero
+                transaccion.estado = 'pagado'
+                transaccion.save(update_fields=['estado'])
+                return Response({'pedido': pedido})
+        except (requests.RequestException, webpay.ErrorWebpay):
+            log.exception('No se pudo confirmar el pago Webpay del pedido %s', pedido_id)
+            return Response({'error': 'No se pudo confirmar el pago. Revisa "Mis compras" antes de intentarlo otra vez.'},
+                            status=502)
+        log.warning('Webpay no aprobó el pedido %s: %s', pedido_id,
+                    {k: resultado.get(k) for k in ('status', 'response_code', 'amount', 'buy_order')})
+        transaccion.estado = 'fallido'
+        transaccion.save(update_fields=['estado'])
+        cancelar_pedido(pedido_id)
+        return Response({'error': 'El pago fue rechazado. Tu pedido quedó anulado; puedes intentarlo de nuevo.'},
+                        status=402)
+
+
+class AnularWebpay(APIView):
+    """El cliente canceló en Webpay o se le acabó el tiempo: el pedido queda anulado."""
+
+    def post(self, request):
+        pedido_id = webpay.pedido_de(request.data.get('orden'))
+        transaccion = TransaccionPago.objects.filter(proveedor='webpay', pedido_id=pedido_id, estado='pendiente',
+                                                     email_cliente=request.user.email).first()
+        if pedido_id is None or transaccion is None:
+            return Response({'error': 'Pago no encontrado'}, status=404)
+        transaccion.estado = 'fallido'
+        transaccion.save(update_fields=['estado'])
+        cancelar_pedido(pedido_id)
+        return Response({'ok': True})
 
 
 class WebhookStripe(APIView):

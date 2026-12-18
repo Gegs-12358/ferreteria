@@ -23,7 +23,8 @@
             <div class="mb-3">
                 <label for="metodo-pago" class="form-label">Método de pago:</label>
                 <select id="metodo-pago" class="form-select">
-                    <option value="stripe">Tarjeta (débito/crédito)</option>
+                    <option value="webpay">Webpay (débito o crédito)</option>
+                    <option value="stripe">Tarjeta internacional (Stripe)</option>
                     <option value="transferencia">Transferencia bancaria</option>
                 </select>
             </div>
@@ -36,7 +37,7 @@
                 </select>
             </div>
             <!-- Botón de pago Stripe (solo JS, sin form clásico) -->
-            <button id="btn-pagar-stripe" class="btn btn-primary w-100 mb-3">Pagar con Stripe</button>
+            <button id="btn-pagar-stripe" class="btn btn-primary w-100 mb-3">Pagar</button>
             <div id="total-container" class="d-flex justify-content-between align-items-center p-3 bg-light rounded">
                 <div>
                     <h4 class="mb-0">

@@ -94,6 +94,10 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Vacíos: ambiente de integración de Transbank con sus credenciales públicas de prueba
+      WEBPAY_URL: ${WEBPAY_URL:-}
+      WEBPAY_CODIGO_COMERCIO: ${WEBPAY_CODIGO_COMERCIO:-}
+      WEBPAY_LLAVE_SECRETA: ${WEBPAY_LLAVE_SECRETA:-}
       PAGOS_DB_HOST: postgres
       PAGOS_DB_USER: postgres
       PAGOS_DB_PASSWORD: ${DB_PASSWORD}

@@ -132,7 +132,7 @@ class WebhookTests(APITestCase):
         self.assertEqual(self.enviar(aviso()).status_code, 503)
 
     def test_pago_completo_marca_el_pedido_aunque_el_cliente_no_vuelva(self):
-        TransaccionPago.objects.create(stripe_payment_intent='cs_test_1', monto=44955, email_cliente='ana@prueba.cl')
+        TransaccionPago.objects.create(referencia='cs_test_1', monto=44955, email_cliente='ana@prueba.cl')
         self.assertEqual(self.enviar(aviso()).status_code, 200)
         self.assertEqual(self.patch.call_args.kwargs['json']['estado'], 'pagado')
         self.assertEqual(TransaccionPago.objects.get().estado, 'pagado')
@@ -170,3 +170,154 @@ class WebhookTests(APITestCase):
         resp = self.client.post('/pagos/webhook/', cuerpo + b' ', content_type='application/json',
                                 HTTP_STRIPE_SIGNATURE=f't={t},v1={firma}')
         self.assertEqual(resp.status_code, 400)  # Un byte cambiado y la firma ya no sirve
+
+
+def pedido_webpay(**cambios):
+    return pedido(tipo_pago='webpay', **cambios)
+
+
+def respuesta_tbk(estado=200, **datos):
+    return Mock(status_code=estado, json=lambda: datos)
+
+
+def aprobado(**cambios):
+    return respuesta_tbk(**{'status': 'AUTHORIZED', 'response_code': 0, 'amount': 44955, 'buy_order': 'FERREMAS-7',
+                            'authorization_code': '1213', 'card_detail': {'card_number': '6623'}, **cambios})
+
+
+class WebpayTests(APITestCase):
+    """Webpay Plus: el monto sale del pedido y solo se marca pagado lo que Transbank autoriza."""
+
+    def setUp(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token()}')
+        for nombre in ('get', 'patch'):
+            p = patch(f'pagos_app.views.requests.{nombre}')
+            setattr(self, nombre, p.start())
+            self.addCleanup(p.stop)
+        p = patch('pagos_app.webpay.requests.request')
+        self.tbk = p.start()
+        self.addCleanup(p.stop)
+        self.get.return_value = Mock(status_code=200, json=lambda: pedido_webpay())
+        self.patch.return_value = Mock(status_code=200)
+
+    def iniciar(self, **datos):
+        return self.client.post('/pagos/webpay/iniciar/', {'pedido_id': 7, **datos}, format='json')
+
+    def confirmar(self, tok='tok_1'):
+        return self.client.post('/pagos/webpay/confirmar/', {'token': tok}, format='json')
+
+    def estado_pedido(self):
+        llamadas = [c.kwargs['json']['estado'] for c in self.patch.call_args_list]
+        return llamadas[-1] if llamadas else None
+
+    # --- Iniciar ---
+    def test_iniciar_cobra_el_total_del_pedido(self):
+        self.tbk.return_value = respuesta_tbk(token='tok_1', url='https://webpay3gint.transbank.cl/webpayserver/initTransaction')
+        resp = self.iniciar(total=1, amount=1)  # Lo que mande el navegador se ignora
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['token'], 'tok_1')
+        metodo, url = self.tbk.call_args.args
+        cuerpo, cabeceras = self.tbk.call_args.kwargs['json'], self.tbk.call_args.kwargs['headers']
+        self.assertEqual((metodo, cuerpo['amount'], cuerpo['buy_order']), ('POST', 44955, 'FERREMAS-7'))
+        self.assertTrue(url.endswith('/rswebpaytransaction/api/webpay/v1.2/transactions'))
+        self.assertTrue(cuerpo['return_url'].endswith('/webpay/retorno/'))
+        self.assertEqual(set(cabeceras) >= {'Tbk-Api-Key-Id', 'Tbk-Api-Key-Secret'}, True)
+        t = TransaccionPago.objects.get()
+        self.assertEqual((t.proveedor, t.referencia, t.pedido_id, t.monto, t.estado), ('webpay', 'tok_1', 7, 44955, 'pendiente'))
+
+    def test_iniciar_exige_token_y_pedido_propio_en_espera(self):
+        self.client.credentials()
+        self.assertEqual(self.iniciar().status_code, 401)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token()}')
+        self.assertEqual(self.client.post('/pagos/webpay/iniciar/', {}, format='json').status_code, 400)
+        for respuesta, codigo in ((Mock(status_code=404), 404),
+                                  (Mock(status_code=200, json=lambda: pedido_webpay(usuario='otro@prueba.cl')), 404),
+                                  (Mock(status_code=200, json=lambda: pedido_webpay(estado='pagado')), 409),
+                                  (Mock(status_code=200, json=lambda: pedido(tipo_pago='stripe')), 409)):
+            self.get.return_value = respuesta
+            self.assertEqual(self.iniciar().status_code, codigo)
+        self.tbk.assert_not_called()
+
+    def test_si_webpay_no_responde_el_pedido_se_cancela(self):
+        import requests as r
+        for efecto in (r.ConnectionError(), None):
+            self.tbk.side_effect = efecto
+            self.tbk.return_value = respuesta_tbk(500)
+            self.patch.reset_mock()
+            resp = self.iniciar()
+            self.assertEqual(resp.status_code, 502)
+            self.assertIn('transferencia', resp.json()['error'])
+            self.assertEqual(self.estado_pedido(), 'cancelado')
+        self.assertFalse(TransaccionPago.objects.exists())
+
+    # --- Confirmar ---
+    def crear_transaccion(self, **cambios):
+        datos = {'proveedor': 'webpay', 'referencia': 'tok_1', 'pedido_id': 7, 'monto': 44955,
+                 'email_cliente': 'ana@prueba.cl', **cambios}
+        return TransaccionPago.objects.create(**datos)
+
+    def test_pago_autorizado_marca_el_pedido(self):
+        self.crear_transaccion()
+        self.tbk.return_value = aprobado()
+        resp = self.confirmar()
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.tbk.call_args.args[0], 'PUT')
+        self.assertTrue(self.tbk.call_args.args[1].endswith('/transactions/tok_1'))
+        cambio = self.patch.call_args.kwargs['json']
+        self.assertEqual(cambio['estado'], 'pagado')
+        self.assertEqual(cambio['datos_pago'], {'webpay_token': 'tok_1', 'autorizacion': '1213', 'tarjeta': '6623'})
+        self.assertEqual(TransaccionPago.objects.get().estado, 'pagado')
+
+    def test_lo_que_no_calza_no_se_marca_y_se_anula(self):
+        casos = (aprobado(status='FAILED'), aprobado(response_code=-1), aprobado(amount=1),
+                 aprobado(buy_order='FERREMAS-8'), respuesta_tbk(422, error_message='Transaction already locked'))
+        for respuesta in casos:
+            TransaccionPago.objects.all().delete()
+            self.crear_transaccion()
+            self.patch.reset_mock()
+            self.tbk.return_value = respuesta
+            with self.subTest(respuesta=respuesta.json()):
+                self.assertEqual(self.confirmar().status_code, 402)
+                self.assertEqual(self.estado_pedido(), 'cancelado')
+                self.assertEqual(TransaccionPago.objects.get().estado, 'fallido')
+
+    def test_recargar_la_pagina_no_confirma_dos_veces(self):
+        self.crear_transaccion(estado='pagado')
+        self.get.return_value = Mock(status_code=200, json=lambda: pedido_webpay(estado='pagado'))
+        self.assertEqual(self.confirmar().status_code, 200)
+        self.tbk.assert_not_called()
+        self.patch.assert_not_called()
+
+    def test_si_otra_confirmacion_llego_primero_no_se_anula(self):
+        self.crear_transaccion()
+        self.tbk.return_value = respuesta_tbk(422, error_message='Transaction already committed')
+        self.get.return_value = Mock(status_code=200, json=lambda: pedido_webpay(estado='pagado'))
+        self.assertEqual(self.confirmar().status_code, 200)
+        self.patch.assert_not_called()
+        self.assertEqual(TransaccionPago.objects.get().estado, 'pagado')
+
+    def test_no_se_confirma_el_pago_de_otro_cliente(self):
+        self.crear_transaccion(email_cliente='otro@prueba.cl')
+        self.assertEqual(self.confirmar().status_code, 404)
+        self.assertEqual(self.client.post('/pagos/webpay/confirmar/', {}, format='json').status_code, 400)
+        self.tbk.assert_not_called()
+
+    def test_si_transbank_falla_no_se_anula_el_pedido(self):
+        self.crear_transaccion()
+        self.tbk.return_value = respuesta_tbk(503)
+        self.assertEqual(self.confirmar().status_code, 502)
+        self.patch.assert_not_called()
+        self.assertEqual(TransaccionPago.objects.get().estado, 'pendiente')
+
+    # --- Anular ---
+    def test_cancelar_en_webpay_anula_el_pedido(self):
+        self.crear_transaccion()
+        resp = self.client.post('/pagos/webpay/anular/', {'orden': 'FERREMAS-7'}, format='json')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.estado_pedido(), 'cancelado')
+        self.assertEqual(TransaccionPago.objects.get().estado, 'fallido')
+        # Repetirlo, una orden ajena o inventada no hace nada
+        self.patch.reset_mock()
+        for orden in ('FERREMAS-7', 'FERREMAS-8', 'OTRA-7', 'FERREMAS-x', None):
+            self.assertEqual(self.client.post('/pagos/webpay/anular/', {'orden': orden}, format='json').status_code, 404)
+        self.patch.assert_not_called()
