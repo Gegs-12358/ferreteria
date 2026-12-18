@@ -52,6 +52,8 @@ class PagosTests(APITestCase):
         self.assertEqual(resp.status_code, 200)
         item = crear.call_args.kwargs['line_items'][0]
         self.assertEqual((item['price_data']['unit_amount'], item['quantity']), (9990, 5))  # Sin multiplicar por 100
+        self.assertEqual(crear.call_args.kwargs['allowed_payment_method_types'], ['card'])
+        self.assertNotIn('payment_method_types', crear.call_args.kwargs)
         self.assertEqual(cupon.call_args.kwargs['amount_off'], 49950 - 44955)
         self.assertEqual(TransaccionPago.objects.get().monto, 44955)
 

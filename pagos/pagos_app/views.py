@@ -45,7 +45,7 @@ class CrearCheckoutStripe(APIView):
                                              name='Descuento por cantidad')
                 extras['discounts'] = [{'coupon': cupon.id}]
             sesion = stripe.checkout.Session.create(
-                payment_method_types=['card'],
+                allowed_payment_method_types=['card'],  # Stripe quitó payment_method_types en 2026-09-30
                 mode='payment',
                 customer_email=request.user.email,
                 line_items=[{
