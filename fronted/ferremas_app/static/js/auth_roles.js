@@ -1,50 +1,11 @@
-// ======= login.js =======
-const loginForm = document.getElementById("login-form");
-if (loginForm) {
-    loginForm.addEventListener("submit", async function(e) {
-        e.preventDefault();
+// Menús y datos del usuario según su rol.
+// El inicio de sesión es un formulario normal que procesa el servidor (vista iniciar_sesion).
 
-        const email = document.getElementById("email").value;
-        const password = document.getElementById("password").value;
-
-        const response = await fetch("http://localhost:8084/api/auth/login", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ email, password })
-        });
-
-        if (response.ok) {
-            const data = await response.json();
-            // Soporta roles como string o array
-            let roles = Array.isArray(data.rol) ? data.rol : [data.rol];
-            localStorage.setItem("token", data.token);
-            localStorage.setItem("nombre", data.nombre);
-            localStorage.setItem("email", data.usuario);
-            localStorage.setItem("roles", JSON.stringify(roles));
-
-            // Abre la sesión de Django. El servidor saca el rol del token firmado.
-            await postSeguro("/sincronizar_sesion/", { token: data.token });
-
-            window.location.href = "/";
-        } else {
-            alert("Credenciales incorrectas o error de autenticación.");
-        }
-    });
-}
-
-// ======= header_usuario.js =======
 window.addEventListener("DOMContentLoaded", function() {
-    const nombre = localStorage.getItem("nombre");
-    const email = localStorage.getItem("email");
-    const rolesRaw = localStorage.getItem("roles");
-    let roles = [];
-    try {
-        roles = rolesRaw ? JSON.parse(rolesRaw) : [];
-    } catch (e) {
-        roles = [];
-    }
+    // El servidor escribe el rol y el nombre de la sesión en <body>; aquí solo se usan para mostrar u ocultar
+    const nombre = document.body.dataset.nombre || "";
+    const email = "";
+    const roles = document.body.dataset.rol ? [document.body.dataset.rol] : [];
 
     // Header usuario
     const usuarioHeader = document.getElementById("usuario-header");
@@ -138,10 +99,8 @@ window.addEventListener("DOMContentLoaded", function() {
             e.preventDefault();
             postSeguro('/cerrar_sesion/')
                 .finally(() => {
-                    localStorage.removeItem("token");
-                    localStorage.removeItem("nombre");
-                    localStorage.removeItem("email");
-                    localStorage.removeItem("roles");
+                    // Limpia lo que guardaban versiones anteriores de la tienda
+                    ["token", "nombre", "email", "roles"].forEach(clave => localStorage.removeItem(clave));
                     window.location.href = "/";
                 });
         };

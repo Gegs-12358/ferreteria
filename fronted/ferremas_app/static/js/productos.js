@@ -1,10 +1,10 @@
-// Backend productos: http://localhost:8085/productos
+// Catálogo: la tienda lo pide al servicio de productos (/api/productos/)
 
 window.ProductosFerremas = {
   productos: [],
   cargados: false,
   cargar: function(callback) {
-    fetch('http://localhost:8085/productos')
+    fetch('/api/productos/')
       .then(r => r.json())
       .then(data => {
         this.productos = data;
@@ -849,7 +849,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   if (q) {
-    fetch('http://localhost:8085/productos') // <-- Cambia 8083 por 8085
+    fetch('/api/productos/')
       .then(res => res.json())
       .then(productos => {
         productosOriginales = productos.filter(p =>

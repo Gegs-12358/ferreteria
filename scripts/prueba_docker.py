@@ -119,4 +119,11 @@ if os.environ.get('ADMIN_RUT'):
         print(f'Admin {usuario_admin} entra con su RUT y debe cambiar la clave: OK')
     else:
         print(f'Admin {usuario_admin} ya cambió su clave inicial (no se prueba el RUT)')
+# Inventario por la tienda: el navegador nunca llama a productos ni ve el token
+admin_tienda = sesion(os.environ['ADMIN_EMAIL'], os.environ['ADMIN_PASSWORD'])
+r = admin_tienda.post(f'{TIENDA}/api/productos/', files={k: (None, v) for k, v in {**campos, 'nombre': f'Taladro {corrida}'}.items()})
+assert r.status_code in (200, 201), f'El admin no pudo crear un producto por la tienda: {r.status_code} {r.text[:200]}'
+assert f'Taladro {corrida}' in requests.get(f'{TIENDA}/api/productos/', timeout=10).text
+assert cliente.post(f'{TIENDA}/api/productos/', files={'nombre': (None, 'x')}).status_code == 403
+print('Inventario por la tienda, con permisos por rol: OK')
 print('Flujo completo con Docker: OK. Stock final:', stock)

@@ -16,7 +16,8 @@
     />
     <link href="{% static 'css/styles.css' %}" rel="stylesheet" />
   </head>
-  <body>
+  <!-- El rol y el nombre salen de la sesión del servidor; el token nunca llega al navegador -->
+  <body data-rol="{{ request.session.usuario_rol|default:'' }}" data-nombre="{{ request.session.usuario_nombre|default:'' }}">
     <!-- Header, menú, etc. -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary py-2">
       <div
@@ -42,7 +43,7 @@
           <button class="btn btn-outline-success" type="submit">Buscar</button>
         </form>
         <div class="d-flex align-items-center">
-          <!-- Bloque de sesión controlado por auth_roles.js -->
+          <!-- Bloque de sesión: lo muestra auth_roles.js según la sesión -->
           <span
             id="usuario-header"
             class="text-white me-3"

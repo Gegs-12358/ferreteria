@@ -1,12 +1,14 @@
-const API_URL = "http://localhost:8085/productos";
+// La tienda reenvía al servicio de productos con el token de la sesión (nunca pasa por el navegador)
+const API_URL = "/api/productos/";
 
-// El servicio de productos exige el token para crear, editar o eliminar
-function conToken(opciones) {
-  return { ...opciones, headers: { Authorization: "Bearer " + localStorage.getItem("token") } };
+function conCsrf(opciones) {
+  return { ...opciones, credentials: "same-origin", headers: cabecerasSeguras() };
 }
-function exigirOk(r) {
-  if (!r.ok) throw new Error(r.status);
-  return r;
+async function exigirOk(r) {
+  if (r.ok) return r;
+  let mensaje = "Error " + r.status;
+  try { mensaje = (await r.json()).error || mensaje; } catch (e) { /* sin JSON */ }
+  throw new Error(mensaje);
 }
 
 // Mapeo de IDs a nombres de categoría
@@ -190,22 +192,24 @@ if (formProducto) {
     let method = "POST";
     const id = document.getElementById("producto-id").value;
     if (id) {
-      url += "/" + id;
+      url += id + "/";
       method = "PATCH"; // Usar PATCH para actualizar
     }
-    fetch(url, conToken({ method: method, body: formData }))
-      .then((r) => exigirOk(r).json())
+    fetch(url, conCsrf({ method: method, body: formData }))
+      .then(exigirOk)
+      .then((r) => r.json())
       .then(() => {
         this.reset();
         cargarProductos();
         document.getElementById("btn-guardar").textContent = "Agregar";
       })
-      .catch(() => alert("Error al guardar producto"));
+      .catch((e) => alert("No se pudo guardar el producto: " + e.message));
   };
 }
 
 window.editarProducto = function (id) {
-  fetch(API_URL + "/" + id)
+  fetch(API_URL + id + "/")
+    .then(exigirOk)
     .then((r) => r.json())
     .then((p) => {
       document.getElementById("producto-id").value = p.id;
@@ -237,9 +241,10 @@ window.editarProducto = function (id) {
 
 window.eliminarProducto = function (id) {
   if (!confirm("¿Seguro que deseas eliminar este producto?")) return;
-  fetch(API_URL + "/" + id, conToken({ method: "DELETE" }))
-    .then((r) => { exigirOk(r); cargarProductos(); })
-    .catch(() => alert("Error al eliminar producto"));
+  fetch(API_URL + id + "/", conCsrf({ method: "DELETE" }))
+    .then(exigirOk)
+    .then(() => cargarProductos())
+    .catch((e) => alert("No se pudo eliminar el producto: " + e.message));
 };
 
 cargarProductos();
@@ -257,7 +262,7 @@ if (formBusqueda && buscador) {
       cargarProductos();
       return;
     }
-    fetch(`${API_URL}/buscar?query=${encodeURIComponent(query)}`)
+    fetch(`${API_URL}buscar/?query=${encodeURIComponent(query)}`)
       .then((r) => r.json())
       .then((productos) => {
         if (!Array.isArray(productos)) {

@@ -71,6 +71,7 @@ pendiente_pago (transferencia) → aprobado (Contador confirma pago) → ... (mi
 - Cada cliente ve solo sus pedidos. Los cambios de estado respetan el rol y el orden del flujo.
 - El navegador envía solo el id y la cantidad de cada producto. El precio, el descuento y el total se calculan en `pedidos_ms`.
 - Un pedido con tarjeta queda como `pagado` solo después de que `pagos` lo confirma con Stripe y el monto coincide. Stripe además avisa por webhook firmado, así el pago se registra aunque el cliente cierre la ventana antes de volver. Si el cobro vence o no se puede iniciar, el pedido se cancela.
+- El navegador solo habla con la tienda (`fronted`). El token JWT queda en la sesión del servidor y nunca llega al navegador; la tienda lo agrega al reenviar cada solicitud a `auth` o `productos` (`/api/productos/`, `/api/usuarios/`).
 - Ninguna clave está en el código: los servicios no arrancan si falta `JWT_SECRET`.
 
 - El registro valida el correo, exige una contraseña de 8 caracteres o más y no permite correos repetidos.

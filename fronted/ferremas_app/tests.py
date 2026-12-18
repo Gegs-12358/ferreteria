@@ -7,10 +7,18 @@ from django.conf import settings
 from django.test import Client, TestCase
 
 
-def token(rol='CLIENTE', clave=None):
+def token(rol='CLIENTE', clave=None, **datos):
     ahora = datetime.now(timezone.utc)
-    return jwt.encode({'sub': 'ana@prueba.cl', 'nombre': 'Ana', 'rol': rol, 'iat': ahora, 'exp': ahora + timedelta(hours=1)},
-                      clave or settings.JWT_SECRET, algorithm='HS256')
+    return jwt.encode({'sub': 'ana@prueba.cl', 'nombre': 'Ana', 'rol': rol, 'iat': ahora, 'exp': ahora + timedelta(hours=1),
+                       **datos}, clave or settings.JWT_SECRET, algorithm='HS256')
+
+
+def iniciar(cliente, rol='CLIENTE', firmado=None, estado=200, formulario=None):
+    """Entra por el formulario de login, con auth simulado. Devuelve la respuesta de la tienda."""
+    firmado = firmado or token(rol)
+    with patch('ferremas_app.views.requests.post') as auth:
+        auth.return_value = Mock(status_code=estado, json=lambda: {'token': firmado})
+        return cliente.post('/iniciar_sesion/', {'email': 'ana@prueba.cl', 'password': 'Secreta.2026', **(formulario or {})})
 
 
 class FrontedTests(TestCase):
@@ -18,24 +26,39 @@ class FrontedTests(TestCase):
         return (cliente or self.client).post(ruta, json.dumps(datos), content_type='application/json')
 
     def entrar(self, rol='CLIENTE'):
-        self.assertEqual(self.enviar('/sincronizar_sesion/', {'token': token(rol)}).status_code, 200)
+        self.assertRedirects(iniciar(self.client, rol), '/', fetch_redirect_response=False)
 
     def test_nadie_se_declara_admin_desde_el_navegador(self):
-        for datos in ({'rol': 'ADMIN', 'email': 'x', 'nombre': 'x'}, {'token': 'x', 'rol': 'ADMIN'}, {}, [],
-                      {'token': token('ADMIN', 'otra-clave-distinta-de-mas-de-32-caracteres')}):
-            self.assertEqual(self.enviar('/sincronizar_sesion/', datos).status_code, 401)
+        # Clave incorrecta, token firmado por otro o respuesta sin token: no hay sesión
+        for firmado, estado in ((token('ADMIN'), 401), (token('ADMIN', 'otra-clave-distinta-de-mas-de-32-caracteres'), 200),
+                                ('x', 200)):
+            self.assertContains(iniciar(self.client, firmado=firmado, estado=estado, formulario={'rol': 'ADMIN'}), 'Credenciales')
         self.assertNotIn('usuario_rol', self.client.session)
         self.assertEqual(self.client.get('/usuarios/crud/').status_code, 302)
+        self.assertEqual(self.client.get('/sincronizar_sesion/').status_code, 404)  # La ruta vieja ya no existe
 
     def test_el_rol_sale_del_token(self):
-        self.enviar('/sincronizar_sesion/', {'token': token('CLIENTE'), 'rol': 'ADMIN'})
+        iniciar(self.client, 'CLIENTE', formulario={'rol': 'ADMIN'})  # Lo que mande el navegador no cuenta
         self.assertEqual(self.client.session['usuario_rol'], 'CLIENTE')
         self.entrar('ADMIN')
         self.assertEqual(self.client.get('/usuarios/crud/').status_code, 200)
 
+    def test_el_token_nunca_llega_al_navegador(self):
+        firmado = token('ADMIN')
+        resp = iniciar(self.client, firmado=firmado)
+        self.assertNotIn(firmado, resp.content.decode())
+        pagina = self.client.get('/usuarios/crud/').content.decode()
+        self.assertNotIn(firmado, pagina)
+        self.assertIn('data-rol="ADMIN"', pagina)  # El menú se arma con el rol de la sesión
+        for archivo in ('auth_roles.js', 'crud.js', 'crud_usuarios.js', 'productos.js', 'carrito.js'):
+            codigo = (settings.BASE_DIR / 'ferremas_app' / 'static' / 'js' / archivo).read_text(encoding='utf-8')
+            self.assertNotIn('localhost:808', codigo, archivo)
+            self.assertNotIn('getItem("token")', codigo, archivo)
+
     def test_csrf_activo(self):
         estricto = Client(enforce_csrf_checks=True)
-        for ruta in ('/sincronizar_sesion/', '/cerrar_sesion/', '/stripe_checkout/', '/pedido_transferencia/', '/aprobar_pedido/1/'):
+        for ruta in ('/iniciar_sesion/', '/cerrar_sesion/', '/stripe_checkout/', '/pedido_transferencia/', '/aprobar_pedido/1/',
+                     '/api/productos/', '/api/usuarios/', '/webpay_checkout/'):
             self.assertEqual(self.enviar(ruta, {}, estricto).status_code, 403, ruta)
 
     @patch('ferremas_app.views.requests.request')
@@ -102,7 +125,7 @@ class FrontedTests(TestCase):
 
 class ContactoYBodegaTests(TestCase):
     def entrar(self, rol):
-        self.client.post('/sincronizar_sesion/', json.dumps({'token': token(rol)}), content_type='application/json')
+        iniciar(self.client, rol)
 
     def test_cualquiera_deja_un_mensaje_y_lo_ve_un_vendedor(self):
         from .models import MensajeContacto
@@ -185,8 +208,7 @@ class CambioDeClaveTests(TestCase):
                            'iat': ahora, 'exp': ahora + timedelta(hours=1)}, settings.JWT_SECRET, algorithm='HS256')
 
     def entrar(self, cambiar):
-        self.client.post('/sincronizar_sesion/', json.dumps({'token': self.token_admin(cambiar)}),
-                         content_type='application/json')
+        iniciar(self.client, firmado=self.token_admin(cambiar))
 
     def test_con_la_clave_inicial_solo_puede_cambiarla(self):
         self.entrar(True)
@@ -219,7 +241,7 @@ class CambioDeClaveTests(TestCase):
         falso = jwt.encode({'sub': 'juan.perez@ferremas.cl', 'rol': 'ADMIN', 'cambiar_clave': False,
                             'exp': datetime.now(timezone.utc) + timedelta(hours=1)},
                            'otra-clave-distinta-de-mas-de-32-caracteres', algorithm='HS256')
-        self.client.post('/sincronizar_sesion/', json.dumps({'token': falso}), content_type='application/json')
+        iniciar(self.client, firmado=falso)
         self.assertRedirects(self.client.get('/'), '/cambiar-clave/', fetch_redirect_response=False)
 
     def test_sin_sesion_va_al_login(self):
@@ -228,7 +250,7 @@ class CambioDeClaveTests(TestCase):
 
 class WebpayTiendaTests(TestCase):
     def entrar(self):
-        self.client.post('/sincronizar_sesion/', json.dumps({'token': token('CLIENTE')}), content_type='application/json')
+        iniciar(self.client)
 
     def pedir(self, cliente=None):
         return (cliente or self.client).post('/webpay_checkout/', json.dumps({'carrito': [{'id': 1, 'cantidad': 2, 'precio': 1}]}),
@@ -302,3 +324,82 @@ class WebpayTiendaTests(TestCase):
         with patch('ferremas_app.views.requests.request') as llamada:
             self.assertContains(self.client.get('/webpay/retorno/?token_ws=tok_1'), 'sesión venció', status_code=401)
             llamada.assert_not_called()
+
+
+class PuenteTests(TestCase):
+    """El navegador llama a /api/...; la tienda reenvía al servicio con el token de la sesión."""
+
+    def respuesta(self, estado=200, cuerpo=b'[]'):
+        return Mock(status_code=estado, content=cuerpo, headers={'Content-Type': 'application/json'})
+
+    @patch('ferremas_app.views.requests.request')
+    def test_el_catalogo_es_publico_y_no_lleva_token(self, llamada):
+        llamada.return_value = self.respuesta(cuerpo=b'[{"id": 1}]')
+        resp = self.client.get('/api/productos/')
+        self.assertEqual(resp.json(), [{'id': 1}])
+        metodo, url = llamada.call_args.args
+        self.assertEqual((metodo, url), ('GET', 'http://localhost:8085/productos'))
+        self.assertNotIn('Authorization', llamada.call_args.kwargs['headers'])
+        self.client.get('/api/productos/buscar/?query=taladro')
+        self.assertTrue(llamada.call_args.args[1].endswith('/productos/buscar'))
+        self.assertEqual(llamada.call_args.kwargs['params']['query'], 'taladro')
+        self.assertEqual(self.client.get('/api/productos/3/').status_code, 200)
+
+    @patch('ferremas_app.views.requests.request')
+    def test_editar_el_inventario_exige_admin_o_bodeguero(self, llamada):
+        llamada.return_value = self.respuesta(201, b'{"id": 9}')
+        self.assertEqual(self.client.post('/api/productos/', {'nombre': 'x'}).status_code, 401)
+        for rol in ('CLIENTE', 'VENDEDOR', 'CONTADOR'):
+            iniciar(self.client, rol)
+            self.assertEqual(self.client.post('/api/productos/', {'nombre': 'x'}).status_code, 403, rol)
+            self.assertEqual(self.client.delete('/api/productos/3/').status_code, 403, rol)
+        llamada.assert_not_called()
+        for rol in ('ADMIN', 'BODEGUERO'):
+            iniciar(self.client, rol)
+            self.assertEqual(self.client.post('/api/productos/', {'nombre': 'Taladro'}).status_code, 201, rol)
+        cabeceras = llamada.call_args.kwargs['headers']
+        self.assertTrue(cabeceras['Authorization'].startswith('Bearer '))  # El token sale de la sesión
+        self.assertEqual(llamada.call_args.kwargs['data'], {'nombre': 'Taladro'})
+
+    @patch('ferremas_app.views.requests.request')
+    def test_la_imagen_viaja_al_servicio(self, llamada):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        llamada.return_value = self.respuesta(201, b'{}')
+        iniciar(self.client, 'ADMIN')
+        foto = SimpleUploadedFile('taladro.jpg', b'\xff\xd8imagen', content_type='image/jpeg')
+        self.client.post('/api/productos/', {'nombre': 'Taladro', 'imagen': foto})
+        self.assertEqual(llamada.call_args.kwargs['files']['imagen'], ('taladro.jpg', b'\xff\xd8imagen', 'image/jpeg'))
+        # PATCH con formulario: se reenvía el cuerpo tal cual, con su boundary
+        cuerpo = b'--limite\r\nContent-Disposition: form-data; name="stock"\r\n\r\n4\r\n--limite--\r\n'
+        self.client.patch('/api/productos/3/', cuerpo, content_type='multipart/form-data; boundary=limite')
+        self.assertEqual(llamada.call_args.kwargs['data'], cuerpo)
+        self.assertEqual(llamada.call_args.kwargs['headers']['Content-Type'], 'multipart/form-data; boundary=limite')
+
+    @patch('ferremas_app.views.requests.request')
+    def test_usuarios_solo_para_el_admin(self, llamada):
+        llamada.return_value = self.respuesta(cuerpo=b'[]')
+        uid = '6f1c2b8e-1111-4c3a-9d2e-123456789abc'
+        self.assertEqual(self.client.get('/api/usuarios/').status_code, 401)
+        iniciar(self.client, 'VENDEDOR')
+        for metodo, ruta in (('get', '/api/usuarios/'), ('post', '/api/usuarios/'), ('get', f'/api/usuarios/{uid}/'),
+                             ('put', f'/api/usuarios/{uid}/'), ('delete', f'/api/usuarios/{uid}/')):
+            self.assertEqual(getattr(self.client, metodo)(ruta).status_code, 403, (metodo, ruta))
+        llamada.assert_not_called()
+        iniciar(self.client, 'ADMIN')
+        self.client.put(f'/api/usuarios/{uid}/', json.dumps({'nombre': 'Vero'}), content_type='application/json')
+        metodo, url = llamada.call_args.args
+        self.assertEqual((metodo, url), ('PUT', f'http://localhost:8084/api/auth/usuarios/{uid}'))
+        self.assertEqual(json.loads(llamada.call_args.kwargs['data']), {'nombre': 'Vero'})
+        self.assertEqual(self.client.get('/api/usuarios/no-es-uuid/').status_code, 404)
+        self.assertEqual(self.client.patch(f'/api/usuarios/{uid}/').status_code, 405)
+
+    @patch('ferremas_app.views.requests.request')
+    def test_si_el_servicio_cae_o_el_token_vence(self, llamada):
+        import requests as r
+        llamada.side_effect = r.ConnectionError()
+        self.assertEqual(self.client.get('/api/productos/').status_code, 502)
+        llamada.side_effect = None
+        llamada.return_value = self.respuesta(401, b'{"error": "Token vencido"}')
+        iniciar(self.client, 'ADMIN')
+        self.assertEqual(self.client.get('/api/usuarios/').status_code, 401)
+        self.assertNotIn('jwt', self.client.session)  # Hay que volver a entrar

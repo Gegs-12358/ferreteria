@@ -5,7 +5,7 @@ import jwt
 import requests
 from django.conf import settings
 from django.contrib import messages
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -283,19 +283,6 @@ def registrate(request):
             mensaje = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
     return render(request, 'HTML/usuarios/registrate.html', {'mensaje': mensaje, 'exito': exito})
 
-# --- SESIÓN PARA EL LOGIN HECHO CON JS ---
-@require_POST
-def sincronizar_sesion(request):
-    """Recibe solo el token. El rol y el correo salen de su contenido firmado, no de lo que diga el navegador."""
-    try:
-        token = json.loads(request.body).get('token')
-    except (ValueError, AttributeError):
-        token = None
-    if not isinstance(token, str) or not abrir_sesion(request, token):
-        return JsonResponse({"error": "Token inválido"}, status=401)
-    return JsonResponse({"ok": True})
-
-
 # Qué pedidos ve cada rol del personal
 ESTADOS_POR_ROL = {
     "VENDEDOR": ("pedidos_por_aprobar", ['pagado', 'pendiente', 'por_aprobar', 'entregado_a_vendedor']),
@@ -541,3 +528,83 @@ def webpay_retorno(request):
                       {'mensaje': 'No pudimos confirmar el pago. Revisa "Mis compras" antes de intentarlo otra vez.'},
                       status=502)
     return redirect('pago_erroneo')
+
+
+# PUENTE HACIA LOS SERVICIOS
+# El navegador solo habla con la tienda. El token queda en la sesión del servidor y nunca llega al navegador.
+ROLES_INVENTARIO = ('ADMIN', 'BODEGUERO')
+METODOS_CON_CUERPO = ('POST', 'PUT', 'PATCH')
+
+
+def reenviar(request, url):
+    """Repite la solicitud en el servicio con el token de la sesión y devuelve su respuesta tal cual."""
+    cabeceras, extra = {}, {}
+    if request.session.get('jwt'):
+        cabeceras['Authorization'] = f"Bearer {request.session['jwt']}"
+    if request.method in METODOS_CON_CUERPO:
+        if request.method == 'POST' and request.content_type == 'multipart/form-data':
+            # Formulario con imagen enviado por POST: Django ya lo leyó, así que se arma de nuevo
+            extra['data'] = request.POST.dict()
+            extra['files'] = {nombre: (f.name, f.read(), f.content_type) for nombre, f in request.FILES.items()}
+        else:
+            # JSON, o PUT/PATCH con formulario: se reenvía el cuerpo tal cual, con su Content-Type completo
+            cabeceras['Content-Type'] = request.META.get('CONTENT_TYPE') or 'application/json'
+            extra['data'] = request.body
+    try:
+        resp = requests.request(request.method, url, headers=cabeceras, params=request.GET, timeout=20, **extra)
+    except requests.RequestException:
+        return JsonResponse({'error': 'El servicio no responde. Intenta de nuevo.'}, status=502)
+    if resp.status_code == 401 and request.session.get('jwt'):
+        request.session.flush()  # El token venció: hay que volver a entrar
+    return HttpResponse(resp.content, status=resp.status_code,
+                        content_type=resp.headers.get('Content-Type', 'application/json'))
+
+
+def exigir_rol(request, roles):
+    """None si puede seguir; si no, la respuesta de error en JSON."""
+    rol = request.session.get('usuario_rol')
+    if not rol:
+        return JsonResponse({'error': 'Inicia sesión para continuar', 'login': True}, status=401)
+    if rol not in roles:
+        return JsonResponse({'error': 'No tienes permiso para esta acción'}, status=403)
+    return None
+
+
+def api_productos(request):
+    """GET: catálogo público. POST: crear producto (admin o bodeguero)."""
+    if request.method not in ('GET', 'POST'):
+        return JsonResponse({'error': 'Método no permitido'}, status=405)
+    if request.method == 'POST' and (error := exigir_rol(request, ROLES_INVENTARIO)):
+        return error
+    return reenviar(request, f'{settings.PRODUCTOS_URL}/productos')
+
+
+def api_productos_buscar(request):
+    if request.method != 'GET':
+        return JsonResponse({'error': 'Método no permitido'}, status=405)
+    return reenviar(request, f'{settings.PRODUCTOS_URL}/productos/buscar')
+
+
+def api_producto(request, producto_id):
+    """GET: ficha pública. PUT, PATCH y DELETE: admin o bodeguero."""
+    if request.method not in ('GET', 'PUT', 'PATCH', 'DELETE'):
+        return JsonResponse({'error': 'Método no permitido'}, status=405)
+    if request.method != 'GET' and (error := exigir_rol(request, ROLES_INVENTARIO)):
+        return error
+    return reenviar(request, f'{settings.PRODUCTOS_URL}/productos/{producto_id}')
+
+
+def api_usuarios(request):
+    if request.method not in ('GET', 'POST'):
+        return JsonResponse({'error': 'Método no permitido'}, status=405)
+    if error := exigir_rol(request, ('ADMIN',)):
+        return error
+    return reenviar(request, f'{settings.AUTH_URL}/api/auth/usuarios')
+
+
+def api_usuario(request, usuario_id):
+    if request.method not in ('GET', 'PUT', 'DELETE'):
+        return JsonResponse({'error': 'Método no permitido'}, status=405)
+    if error := exigir_rol(request, ('ADMIN',)):
+        return error
+    return reenviar(request, f'{settings.AUTH_URL}/api/auth/usuarios/{usuario_id}')

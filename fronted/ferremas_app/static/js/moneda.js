@@ -5,6 +5,11 @@ function escaparHtml(texto) {
   return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// Cabeceras para escribir en esta misma web: Django exige el token CSRF
+function cabecerasSeguras(extra) {
+  return { 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content, ...(extra || {}) };
+}
+
 // POST a esta misma web, con la protección CSRF de Django
 function postSeguro(url, datos) {
   return fetch(url, {

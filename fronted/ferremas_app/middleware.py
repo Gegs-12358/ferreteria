@@ -1,7 +1,7 @@
 from django.shortcuts import redirect
 
 # Mientras el usuario tenga la contraseña inicial (su RUT), solo puede cambiarla o salir
-PERMITIDAS = ('/cambiar-clave/', '/cerrar_sesion/', '/logout/', '/static/', '/sincronizar_sesion/')
+PERMITIDAS = ('/cambiar-clave/', '/cerrar_sesion/', '/logout/', '/static/', '/iniciar_sesion/')
 
 
 class ExigeCambioDeClave:
