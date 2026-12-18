@@ -1,0 +1,19 @@
+# Dependabot propone actualizaciones como PR. GitHub Actions las prueba antes de unirlas.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directories: ["/pedidos_ms", "/pagos", "/fronted"]
+    schedule: {interval: weekly}
+    groups:
+      python: {patterns: ["*"]}
+  - package-ecosystem: maven
+    directories: ["/auth", "/productos"]
+    schedule: {interval: weekly}
+    groups:
+      java: {patterns: ["*"]}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: monthly}
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: {interval: monthly}

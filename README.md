@@ -1,5 +1,7 @@
 # FERREMAS
 
+[![Pruebas](https://github.com/Gegs-12358/ferreteria/actions/workflows/pruebas.yml/badge.svg)](https://github.com/Gegs-12358/ferreteria/actions/workflows/pruebas.yml)
+
 Plataforma de e-commerce para una distribuidora de ferretería y construcción, desarrollada como proyecto académico con arquitectura de microservicios. Cada servicio tiene su propia responsabilidad, tecnología y base de datos.
 
 ## Arquitectura
