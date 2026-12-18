@@ -74,6 +74,40 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("token", token, "mensaje", "Contraseña actualizada"));
     }
 
+    /**
+     * Solo SERVICIO (la tienda). Crea el enlace para recuperar la contraseña y le devuelve el token a la tienda,
+     * que lo envía por correo. El navegador nunca lo recibe, así que nadie puede saltarse el correo.
+     */
+    @PostMapping("/recuperar")
+    public ResponseEntity<?> recuperar(@RequestBody Map<String, String> datos) {
+        String identificador = datos.get("email");
+        if (identificador == null || identificador.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Ingresa tu correo"));
+        }
+        Optional<Usuario> usuarioOpt = usuarioRepository.findByEmail(UsuarioService.correoDe(identificador));
+        if (usuarioOpt.isEmpty() || Boolean.FALSE.equals(usuarioOpt.get().getActivo())) {
+            return ResponseEntity.status(404).body(Map.of("error", "No hay una cuenta con ese correo"));
+        }
+        Usuario usuario = usuarioOpt.get();
+        String token = usuarioService.nuevoEnlaceRecuperacion(usuario);
+        return ResponseEntity.ok(Map.of(
+            "token", token,
+            "email", usuario.getEmail(),
+            "nombre", usuario.getNombre() == null ? "" : usuario.getNombre(),
+            "minutos", UsuarioService.MINUTOS_RECUPERACION
+        ));
+    }
+
+    /** Solo SERVICIO (la tienda). Cambia la contraseña con el token del correo, que sirve una sola vez. */
+    @PostMapping("/restablecer")
+    public ResponseEntity<?> restablecer(@RequestBody Map<String, String> datos) {
+        UsuarioService.Restablecida resultado = usuarioService.restablecer(datos.get("token"), datos.get("nueva"));
+        if (resultado.error() != null) {
+            return ResponseEntity.badRequest().body(Map.of("error", resultado.error()));
+        }
+        return ResponseEntity.ok(Map.of("mensaje", "Contraseña restablecida", "email", resultado.email()));
+    }
+
     @GetMapping("/usuario")
     public ResponseEntity<?> usuario(@RequestHeader("Authorization") String authHeader) {
         String token = authHeader.replace("Bearer ", "");

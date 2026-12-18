@@ -235,4 +235,97 @@ class SeguridadAuthTests {
                 .andExpect(status().isOk());
         assertThat(login("cliente@prueba.cl", "Reseteada.2026", 200).get("cambiar_clave").asBoolean()).isTrue();
     }
+
+    // --- Recuperar la contraseña por correo (solo la tienda, con token de SERVICIO) ---
+
+    private String tokenDeServicio() {
+        return io.jsonwebtoken.Jwts.builder().setSubject("servicio").claim("rol", "SERVICIO")
+                .setExpiration(new java.util.Date(System.currentTimeMillis() + 60_000))
+                .signWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(
+                        "clave-solo-para-pruebas-automatizadas-123456".getBytes()), io.jsonwebtoken.SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    private org.springframework.mock.web.MockHttpServletResponse llamarServicio(String ruta, String autorizacion,
+                                                                                Map<String, String> datos) throws Exception {
+        var pedido = post(ruta).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(datos));
+        if (autorizacion != null) {
+            pedido.header("Authorization", "Bearer " + autorizacion);
+        }
+        return mvc.perform(pedido).andReturn().getResponse();
+    }
+
+    private String pedirEnlace(String correo) throws Exception {
+        var resp = llamarServicio("/api/auth/recuperar", tokenDeServicio(), Map.of("email", correo));
+        assertThat(resp.getStatus()).isEqualTo(200);
+        return json.readTree(resp.getContentAsString()).get("token").asText();
+    }
+
+    @Test
+    void soloLaTiendaPidePorEnlacesDeRecuperacion() throws Exception {
+        Map<String, String> datos = Map.of("email", "cliente@prueba.cl");
+        assertThat(llamarServicio("/api/auth/recuperar", null, datos).getStatus()).isEqualTo(403);
+        assertThat(llamarServicio("/api/auth/recuperar", token("cliente@prueba.cl"), datos).getStatus()).isEqualTo(403);
+        assertThat(llamarServicio("/api/auth/recuperar", token("admin@prueba.cl"), datos).getStatus()).isEqualTo(403);
+        assertThat(llamarServicio("/api/auth/restablecer", token("admin@prueba.cl"),
+                Map.of("token", "x", "nueva", "Nueva.Clave.2026")).getStatus()).isEqualTo(403);
+        assertThat(llamarServicio("/api/auth/recuperar", tokenDeServicio(), Map.of("email", "nadie@prueba.cl"))
+                .getStatus()).isEqualTo(404);
+        // Un token de servicio no sirve para lo que es del administrador
+        mvc.perform(get("/api/auth/usuarios").header("Authorization", "Bearer " + tokenDeServicio()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void elEnlaceCambiaLaClaveUnaSolaVez() throws Exception {
+        String enlace = pedirEnlace("CLIENTE@prueba.cl ");
+        Usuario guardado = usuarios.findByEmail("cliente@prueba.cl").orElseThrow();
+        assertThat(guardado.getResetHash()).isNotEqualTo(enlace).hasSize(64);  // En la base solo queda el hash
+        String servicio = tokenDeServicio();
+
+        assertThat(llamarServicio("/api/auth/restablecer", servicio, Map.of("token", enlace, "nueva", "corta"))
+                .getStatus()).isEqualTo(400);
+        assertThat(llamarServicio("/api/auth/restablecer", servicio, Map.of("token", enlace, "nueva", "12.345.678-5"))
+                .getStatus()).isEqualTo(400);  // Un RUT no
+        assertThat(llamarServicio("/api/auth/restablecer", servicio, Map.of("token", enlace, "nueva", "Nueva.Clave.2026"))
+                .getStatus()).isEqualTo(200);
+        login("cliente@prueba.cl", "Nueva.Clave.2026", 200);
+        login("cliente@prueba.cl", "Secreta.2026", 401);
+        assertThat(llamarServicio("/api/auth/restablecer", servicio, Map.of("token", enlace, "nueva", "Otra.Clave.2026"))
+                .getStatus()).isEqualTo(400);  // Ya se usó
+    }
+
+    @Test
+    void unEnlaceNuevoAnulaElAnteriorYLosVencidosNoSirven() throws Exception {
+        String viejo = pedirEnlace("cliente@prueba.cl");
+        String nuevo = pedirEnlace("cliente@prueba.cl");
+        String servicio = tokenDeServicio();
+        assertThat(llamarServicio("/api/auth/restablecer", servicio, Map.of("token", viejo, "nueva", "Nueva.Clave.2026"))
+                .getStatus()).isEqualTo(400);
+
+        Usuario usuario = usuarios.findByEmail("cliente@prueba.cl").orElseThrow();
+        usuario.setResetExpira(new java.util.Date(System.currentTimeMillis() - 1000));
+        usuarios.save(usuario);
+        assertThat(llamarServicio("/api/auth/restablecer", servicio, Map.of("token", nuevo, "nueva", "Nueva.Clave.2026"))
+                .getStatus()).isEqualTo(400);
+        assertThat(llamarServicio("/api/auth/restablecer", servicio, Map.of("nueva", "Nueva.Clave.2026"))
+                .getStatus()).isEqualTo(400);
+        login("cliente@prueba.cl", "Secreta.2026", 200);
+    }
+
+    @Test
+    void laRecuperacionNoSaleEnLaListaDeUsuarios() throws Exception {
+        pedirEnlace("cliente@prueba.cl");
+        mvc.perform(get("/api/auth/usuarios").header("Authorization", "Bearer " + token("admin@prueba.cl")))
+                .andExpect(content().string(not(containsString("reset"))));
+    }
+
+    @Test
+    void conElEnlaceElAdminDeRutTambienSaleDeLaClaveInicial() throws Exception {
+        String usuario = crearAdminConRut();
+        String enlace = pedirEnlace(usuario);
+        assertThat(llamarServicio("/api/auth/restablecer", tokenDeServicio(),
+                Map.of("token", enlace, "nueva", "Admin.Propia.2026")).getStatus()).isEqualTo(200);
+        assertThat(login(usuario, "Admin.Propia.2026", 200).get("cambiar_clave").asBoolean()).isFalse();
+    }
 }

@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Recuperar contraseña - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<section class="container my-5" style="max-width: 520px">
+  <h2 class="text-center mb-3 fw-bold text-primary">¿Olvidaste tu contraseña?</h2>
+  {% if mensaje %}
+  <div class="alert alert-success">{{ mensaje }}</div>
+  <p class="text-center"><a href="{% url 'iniciar_sesion' %}" class="fw-bold">Volver a iniciar sesión</a></p>
+  {% else %}
+  <p class="text-center text-muted">Escribe el correo de tu cuenta y te enviaremos un enlace para crear una contraseña nueva.</p>
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+  <form method="post" class="card shadow-sm p-4">
+    {% csrf_token %}
+    <div class="mb-3">
+      <label for="email" class="form-label fw-bold">Correo</label>
+      <input type="text" class="form-control" id="email" name="email" autocomplete="username" required
+             placeholder="tucorreo@ejemplo.cl">
+      <div class="form-text">El personal de FERREMAS puede escribir solo su usuario (por ejemplo, juan.perez).</div>
+    </div>
+    <button type="submit" class="btn btn-primary w-100">Enviar enlace</button>
+  </form>
+  <p class="text-center mt-3"><a href="{% url 'iniciar_sesion' %}">Volver a iniciar sesión</a></p>
+  {% endif %}
+</section>
+{% endblock %}

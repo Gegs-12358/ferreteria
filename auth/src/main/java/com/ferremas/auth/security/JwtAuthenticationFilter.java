@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -34,6 +36,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             jwt = authHeader.substring(7);
+            if (jwtUtil.validateToken(jwt) && jwtUtil.esServicio(jwt)) {
+                // Otro servicio (la tienda): no hay usuario en la base, solo el rol firmado
+                SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                        "servicio", null, List.of(new SimpleGrantedAuthority("ROLE_SERVICIO"))));
+                filterChain.doFilter(request, response);
+                return;
+            }
             if (jwtUtil.validateToken(jwt)) {
                 if (jwtUtil.debeCambiarClave(jwt) && !request.getRequestURI().equals("/api/auth/cambiar-clave")) {
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);

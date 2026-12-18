@@ -126,6 +126,14 @@ services:
       CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-False}
       SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-0}
       USAR_PROXY_HTTPS: ${USAR_PROXY_HTTPS:-False}
+      # Correo para recuperar la contraseña. Sin EMAIL_HOST, los correos salen en: docker compose logs fronted
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
+      EMAIL_REMITENTE: "${EMAIL_REMITENTE:-FERREMAS <no-responder@ferremas.cl>}"
+      SITIO_URL: ${SITIO_URL:-}
     volumes:
       - fronted:/datos
     ports: ["127.0.0.1:8080:8000"]

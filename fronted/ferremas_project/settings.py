@@ -182,6 +182,21 @@ if len(JWT_SECRET.encode()) < 32:
     raise ImproperlyConfigured('Falta JWT_SECRET en el .env (mínimo 32 caracteres, la misma clave que usa auth).')
 
 AUTH_URL = os.environ.get('AUTH_URL', 'http://localhost:8084')
+
+# Correo (recuperar contraseña). Sin EMAIL_HOST, los correos se muestran en los logs: sirve para probar.
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+if EMAIL_HOST:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+    EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+    EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+    EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+    EMAIL_USE_TLS = _bool('EMAIL_USE_TLS', True)
+    EMAIL_TIMEOUT = 10
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+DEFAULT_FROM_EMAIL = os.environ.get('EMAIL_REMITENTE', 'FERREMAS <no-responder@ferremas.cl>')
+# Dirección pública de la tienda para los enlaces de los correos, por ejemplo https://ferremas.cl
+SITIO_URL = os.environ.get('SITIO_URL', '').rstrip('/')
 PEDIDOS_URL = os.environ.get('PEDIDOS_URL', 'http://localhost:8001')
 PAGOS_URL = os.environ.get('PAGOS_URL', 'http://localhost:8000')
 PRODUCTOS_URL = os.environ.get('PRODUCTOS_URL', 'http://localhost:8085')

@@ -5,16 +5,19 @@ import jwt
 import requests
 from django.conf import settings
 from django.contrib import messages
+from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .forms import ContactoForm
 from .models import MensajeContacto, RegistroAuditoria
-from .seguridad import LIMITE_CAMBIO_CLAVE, LIMITE_CONTACTO, LIMITE_LOGIN, LIMITE_REGISTRO, auditar
+from .seguridad import (LIMITE_CAMBIO_CLAVE, LIMITE_CONTACTO, LIMITE_LOGIN, LIMITE_RECUPERAR, LIMITE_REGISTRO,
+                        LIMITE_RESTABLECER, auditar, token_de_servicio)
 
 
 def abrir_sesion(request, token):
@@ -506,6 +509,82 @@ def cambiar_clave(request):
                 error = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
     return render(request, 'HTML/usuarios/cambiar_clave.html', {
         'error': error, 'obligatorio': request.session.get('cambiar_clave', False)})
+
+
+# RECUPERAR LA CONTRASEÑA POR CORREO
+RESPUESTA_RECUPERAR = ('Si el correo corresponde a una cuenta, te enviamos un enlace para crear una contraseña nueva. '
+                       'Revisa también la carpeta de spam. El enlace vence en 30 minutos.')
+
+
+def enlace_restablecer(request, token):
+    """Usa SITIO_URL si está en el .env; si no, la dirección por la que entró el visitante (ALLOWED_HOSTS la limita)."""
+    ruta = reverse('restablecer_clave', args=[token])
+    return settings.SITIO_URL + ruta if settings.SITIO_URL else request.build_absolute_uri(ruta)
+
+
+def recuperar_clave(request):
+    """Siempre responde lo mismo, exista o no la cuenta, para no revelar qué correos están registrados."""
+    error = enviado = None
+    estado = 200
+    if request.method == 'POST':
+        correo = (request.POST.get('email') or '').strip()
+        if not correo:
+            error = 'Ingresa tu correo.'
+        elif LIMITE_RECUPERAR.superado(request, correo):
+            error = 'Ya pediste varios enlaces. Espera una hora o revisa tu correo.'
+            estado = 429
+        else:
+            LIMITE_RECUPERAR.contar_fallo(request, correo)  # Cuenta cada pedido, exista o no la cuenta
+            try:
+                resp = requests.post(f'{settings.AUTH_URL}/api/auth/recuperar', json={'email': correo},
+                                     headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=5)
+                if resp.status_code == 200:
+                    datos = resp.json()
+                    enlace = enlace_restablecer(request, datos['token'])
+                    send_mail(
+                        'Recupera tu contraseña de FERREMAS',
+                        f"Hola {datos.get('nombre') or ''}:\n\n"
+                        f'Pediste crear una contraseña nueva. Entra a este enlace dentro de los próximos '
+                        f"{datos.get('minutos', 30)} minutos:\n\n{enlace}\n\n"
+                        'El enlace sirve una sola vez. Si no fuiste tú, ignora este correo: tu contraseña sigue igual.\n\n'
+                        'Ferretería FERREMAS',
+                        None, [datos['email']])
+                    auditar(request, 'CLAVE_RECUPERACION', 'Enlace enviado', usuario=datos['email'])
+                elif resp.status_code == 404:
+                    auditar(request, 'CLAVE_RECUPERACION', 'Correo sin cuenta', usuario=correo)
+                else:
+                    error = 'No se pudo enviar el enlace. Intenta de nuevo en unos minutos.'
+            except (requests.RequestException, ValueError, KeyError):
+                error = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
+            except OSError:  # El servidor de correo no respondió
+                error = 'No se pudo enviar el correo. Intenta de nuevo en unos minutos.'
+            enviado = error is None
+    return render(request, 'HTML/usuarios/recuperar_clave.html', {
+        'error': error, 'mensaje': RESPUESTA_RECUPERAR if enviado else None}, status=estado)
+
+
+def restablecer_clave(request, token):
+    error = None
+    if request.method == 'POST' and LIMITE_RESTABLECER.superado(request):
+        error = 'Demasiados intentos. Espera una hora antes de volver a intentarlo.'
+    elif request.method == 'POST':
+        nueva = request.POST.get('nueva', '')
+        if nueva != request.POST.get('confirmar', ''):
+            error = 'Las contraseñas no coinciden.'
+        else:
+            try:
+                resp = requests.post(f'{settings.AUTH_URL}/api/auth/restablecer', json={'token': token, 'nueva': nueva},
+                                     headers={'Authorization': f'Bearer {token_de_servicio()}'}, timeout=5)
+                if resp.status_code == 200:
+                    auditar(request, 'CLAVE_RESTABLECIDA', usuario=resp.json().get('email', ''))
+                    request.session.flush()  # Si había otra sesión abierta en este navegador, se cierra
+                    messages.success(request, 'Listo, tu contraseña cambió. Ya puedes iniciar sesión con la nueva.')
+                    return redirect('iniciar_sesion')
+                LIMITE_RESTABLECER.contar_fallo(request)
+                error = error_de(resp, 'No se pudo cambiar la contraseña.')
+            except (requests.RequestException, ValueError):
+                error = 'No se pudo conectar con el servicio de usuarios. Intenta de nuevo.'
+    return render(request, 'HTML/usuarios/restablecer_clave.html', {'error': error})
 
 
 # WEBPAY PLUS (Transbank)

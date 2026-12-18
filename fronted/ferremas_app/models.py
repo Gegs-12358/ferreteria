@@ -26,6 +26,8 @@ class RegistroAuditoria(models.Model):
         ('LOGIN_BLOQUEADO', 'Inicio de sesión bloqueado por intentos'),
         ('LOGOUT', 'Cierre de sesión'),
         ('CLAVE_CAMBIADA', 'Cambio de contraseña'),
+        ('CLAVE_RECUPERACION', 'Pidió recuperar la contraseña'),
+        ('CLAVE_RESTABLECIDA', 'Contraseña restablecida con el enlace del correo'),
         ('CLIENTE_REGISTRADO', 'Registro de cliente'),
         ('USUARIO_CREADO', 'Usuario creado'),
         ('USUARIO_EDITADO', 'Usuario editado'),

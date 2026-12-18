@@ -5,12 +5,6 @@
 <section class="container my-5">
   <h2 class="text-center mb-4 display-5 fw-bold text-primary">Mensajes de clientes</h2>
 
-  {% for message in messages %}
-  <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-    {{ message }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-  </div>
-  {% endfor %}
 
   {% if mensajes %}
   <div class="table-responsive">

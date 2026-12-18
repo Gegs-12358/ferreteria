@@ -50,6 +50,13 @@ public class JwtUtil {
                 .getSubject();
     }
 
+    /** true si el token es de otro servicio de FERREMAS (por ejemplo, la tienda), sin un usuario detrás. */
+    public boolean esServicio(String token) {
+        Object rol = Jwts.parserBuilder().setSigningKey(getSigningKey()).build()
+                .parseClaimsJws(token).getBody().get("rol");
+        return "SERVICIO".equals(rol);
+    }
+
     /** true si el token es de alguien que todavía usa su contraseña inicial. */
     public boolean debeCambiarClave(String token) {
         Object valor = Jwts.parserBuilder().setSigningKey(getSigningKey()).build()

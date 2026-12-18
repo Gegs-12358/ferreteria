@@ -10,6 +10,7 @@ Los pedidos quedan como historial: pedidos_ms no permite borrarlos.
 import atexit
 import os
 import re
+import subprocess
 import sys
 import time
 import unicodedata
@@ -179,4 +180,40 @@ creados['productos'].append(r.json()['id'])
 assert f'Taladro {corrida}' in requests.get(f'{TIENDA}/api/productos/', timeout=10).text
 assert cliente.post(f'{TIENDA}/api/productos/', files={'nombre': (None, 'x')}).status_code == 403
 print('Inventario por la tienda, con permisos por rol: OK')
+
+# Recuperar la contraseña: sin SMTP en el .env, el correo queda en los logs de la tienda
+assert requests.post(f'{AUTH}/api/auth/recuperar', json={'email': correo['cliente']}, timeout=10).status_code == 403
+if os.environ.get('EMAIL_HOST'):
+    print('Recuperar contraseña: se omite porque hay un SMTP real configurado')
+else:
+    anonimo = requests.Session()
+    csrf = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', anonimo.get(f'{TIENDA}/recuperar-clave/').text)[1]
+    r = anonimo.post(f'{TIENDA}/recuperar-clave/', data={'email': correo['cliente'], 'csrfmiddlewaretoken': csrf},
+                     headers={'Referer': TIENDA})
+    if r.status_code == 429:
+        print('Recuperar contraseña: se omite (ya se pidieron 5 enlaces en la última hora desde este equipo)')
+    else:
+        assert 'Si el correo corresponde a una cuenta' in r.text, r.text[:300]
+        enlaces = []
+        for _ in range(10):  # El correo tarda un instante en aparecer en los logs
+            logs = subprocess.run(['docker', 'compose', 'logs', '--since', '5m', 'fronted'],
+                                  capture_output=True, text=True).stdout
+            enlaces = re.findall(r'(/restablecer/[A-Za-z0-9_-]{30,}/)', logs)
+            if enlaces:
+                break
+            time.sleep(1)
+        assert enlaces, 'El correo de recuperación no apareció en los logs de fronted'
+        ruta = enlaces[-1]
+        csrf = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', anonimo.get(f'{TIENDA}{ruta}').text)[1]
+        nueva = 'Recuperada.Docker.2026'
+        r = anonimo.post(f'{TIENDA}{ruta}', data={'nueva': nueva, 'confirmar': nueva, 'csrfmiddlewaretoken': csrf},
+                         headers={'Referer': TIENDA})
+        assert 'tu contraseña cambió' in r.text, r.text[:300]
+        assert requests.post(f'{AUTH}/api/auth/login', json={'email': correo['cliente'], 'password': clave},
+                             timeout=10).status_code == 401, 'La clave antigua debería dejar de servir'
+        sesion(correo['cliente'], nueva)
+        r = anonimo.post(f'{TIENDA}{ruta}', data={'nueva': 'Otra.Docker.2026', 'confirmar': 'Otra.Docker.2026',
+                                                  'csrfmiddlewaretoken': csrf}, headers={'Referer': TIENDA})
+        assert 'ya venció' in r.text, 'El enlace debería servir una sola vez'
+        print('Recuperar contraseña por correo (enlace de un solo uso): OK')
 print('Flujo completo con Docker: OK. Stock final:', stock)

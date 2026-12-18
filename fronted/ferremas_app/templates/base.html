@@ -419,7 +419,19 @@
     </nav>
 
     <!-- Main Content -->
-    <main>{% block content %} {% endblock %}</main>
+    <main>
+      {% if messages %}
+      <div class="container mt-3">
+        {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% block content %} {% endblock %}
+    </main>
 
     <!-- Footer -->
     <footer class="bg-dark text-white pt-5 pb-3">

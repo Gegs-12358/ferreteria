@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Nueva contraseña - Ferretería Ferremas{% endblock %}
+
+{% block content %}
+<section class="container my-5" style="max-width: 520px">
+  <h2 class="text-center mb-3 fw-bold text-primary">Crea tu contraseña nueva</h2>
+  {% if error %}
+  <div class="alert alert-danger">
+    {{ error }}
+    {% if 'enlace' in error %}<a href="{% url 'recuperar_clave' %}" class="alert-link">Pedir otro enlace</a>{% endif %}
+  </div>
+  {% endif %}
+  <form method="post" class="card shadow-sm p-4">
+    {% csrf_token %}
+    <div class="mb-3">
+      <label for="nueva" class="form-label fw-bold">Contraseña nueva</label>
+      <input type="password" class="form-control" id="nueva" name="nueva" minlength="8" autocomplete="new-password" required>
+      <div class="form-text">Al menos 8 caracteres. No puede ser la anterior ni un RUT.</div>
+    </div>
+    <div class="mb-3">
+      <label for="confirmar" class="form-label fw-bold">Repite la contraseña nueva</label>
+      <input type="password" class="form-control" id="confirmar" name="confirmar" minlength="8" autocomplete="new-password" required>
+    </div>
+    <button type="submit" class="btn btn-primary w-100">Guardar contraseña</button>
+  </form>
+</section>
+{% endblock %}

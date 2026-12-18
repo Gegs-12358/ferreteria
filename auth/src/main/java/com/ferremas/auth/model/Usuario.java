@@ -35,6 +35,12 @@ public class Usuario {
     // El administrador inicial entra con su RUT y debe cambiar la contraseña antes de usar el sistema
     private Boolean debeCambiarClave = false;
 
+    // Recuperación de contraseña: solo se guarda el hash del enlace, que sirve una vez y vence
+    @JsonIgnore
+    private String resetHash;
+    @JsonIgnore
+    private Date resetExpira;
+
     public boolean debeCambiarClave() {
         return Boolean.TRUE.equals(debeCambiarClave);
     }

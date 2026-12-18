@@ -1,6 +1,8 @@
 """Límite de intentos, IP de quien visita y registro de auditoría."""
 import ipaddress
+from datetime import datetime, timedelta, timezone
 
+import jwt
 from django.conf import settings
 from django_ratelimit.core import get_usage, is_ratelimited
 
@@ -57,6 +59,8 @@ class Limite:
 LIMITE_LOGIN = Limite('login', '5/15m', por_correo=True)
 LIMITE_CAMBIO_CLAVE = Limite('cambio-clave', '5/15m')
 LIMITE_REGISTRO = Limite('registro', '10/h')
+LIMITE_RECUPERAR = Limite('recuperar', '5/h', por_correo=True)
+LIMITE_RESTABLECER = Limite('restablecer', '10/h')
 LIMITE_CONTACTO = Limite('contacto', '5/h')
 
 
@@ -69,3 +73,10 @@ def auditar(request, accion, detalle='', usuario=None):
         detalle=str(detalle)[:500],
         ip=ip_cliente(request) or None,
     )
+
+
+def token_de_servicio():
+    """Token de un minuto para hablar con auth como la tienda, sin un usuario detrás (recuperar contraseña)."""
+    return jwt.encode({'sub': 'servicio', 'rol': 'SERVICIO',
+                       'exp': datetime.now(timezone.utc) + timedelta(minutes=1)},
+                      settings.JWT_SECRET, algorithm='HS256')

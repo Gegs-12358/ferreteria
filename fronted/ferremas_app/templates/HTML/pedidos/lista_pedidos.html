@@ -5,14 +5,6 @@
 <div class="container my-5">
   <h2 class="mb-4"><i class="fas fa-list me-2"></i>Pedidos</h2>
 
-  {% if messages %}
-  {% for message in messages %}
-  <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-    {{ message }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-  </div>
-  {% endfor %}
-  {% endif %}
 
   {% if usuario_rol == "CLIENTE" %}
   <h4>Mis compras</h4>

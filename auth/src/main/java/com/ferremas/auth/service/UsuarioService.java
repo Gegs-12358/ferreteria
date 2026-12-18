@@ -9,6 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -104,19 +108,84 @@ public class UsuarioService {
         return usuario.debeCambiarClave() && !rut.isEmpty() && passwordEncoder.matches(rut, usuario.getPassword());
     }
 
-    /** Devuelve el problema, o null si la clave nueva se guardó. */
-    public String cambiarClave(Usuario usuario, String actual, String nueva) {
-        if (!claveCorrecta(usuario, actual)) {
-            return "La contraseña actual no es correcta";
-        }
+    /** Revisa la contraseña nueva. Devuelve el problema, o null si sirve. */
+    private String problemaClaveNueva(Usuario usuario, String nueva) {
         if (nueva == null || nueva.length() < 8) {
             return "La contraseña nueva debe tener al menos 8 caracteres";
         }
         if (claveCorrecta(usuario, nueva) || !Rut.normalizar(nueva).isEmpty()) {
             return "La contraseña nueva no puede ser la anterior ni un RUT";
         }
+        return null;
+    }
+
+    // --- Recuperar la contraseña por correo ---
+
+    public static final int MINUTOS_RECUPERACION = 30;
+    private static final String ENLACE_INVALIDO = "El enlace no es válido o ya venció. Pide uno nuevo.";
+    private final SecureRandom azar = new SecureRandom();
+
+    public record Restablecida(String error, String email) {}
+
+    /**
+     * Crea un enlace de un solo uso que vence en 30 minutos y reemplaza al anterior.
+     * Devuelve el token en claro, que solo viaja al correo; en la base queda su hash.
+     */
+    public String nuevoEnlaceRecuperacion(Usuario usuario) {
+        byte[] bytes = new byte[32];
+        azar.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        usuario.setResetHash(hash(token));
+        usuario.setResetExpira(new Date(System.currentTimeMillis() + MINUTOS_RECUPERACION * 60_000L));
+        usuarioRepository.save(usuario);
+        return token;
+    }
+
+    /** Cambia la contraseña con el enlace del correo y lo deja inutilizable. */
+    public Restablecida restablecer(String token, String nueva) {
+        if (token == null || token.isBlank() || token.length() > 100) {
+            return new Restablecida(ENLACE_INVALIDO, null);
+        }
+        Optional<Usuario> encontrado = usuarioRepository.findByResetHash(hash(token));
+        if (encontrado.isEmpty() || encontrado.get().getResetExpira() == null
+                || encontrado.get().getResetExpira().before(new Date())) {
+            return new Restablecida(ENLACE_INVALIDO, null);
+        }
+        Usuario usuario = encontrado.get();
+        String problema = problemaClaveNueva(usuario, nueva);
+        if (problema != null) {
+            return new Restablecida(problema, null);
+        }
         usuario.setPassword(passwordEncoder.encode(nueva));
         usuario.setDebeCambiarClave(false);
+        usuario.setResetHash(null);
+        usuario.setResetExpira(null);
+        usuarioRepository.save(usuario);
+        return new Restablecida(null, usuario.getEmail());
+    }
+
+    static String hash(String token) {
+        try {
+            byte[] resumen = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(resumen);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Devuelve el problema, o null si la clave nueva se guardó. */
+    public String cambiarClave(Usuario usuario, String actual, String nueva) {
+        if (!claveCorrecta(usuario, actual)) {
+            return "La contraseña actual no es correcta";
+        }
+        String problema = problemaClaveNueva(usuario, nueva);
+        if (problema != null) {
+            return problema;
+        }
+        usuario.setPassword(passwordEncoder.encode(nueva));
+        usuario.setDebeCambiarClave(false);
+        usuario.setResetHash(null);
+        usuario.setResetExpira(null);
         usuarioRepository.save(usuario);
         return null;
     }
