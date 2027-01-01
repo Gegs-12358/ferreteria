@@ -9,6 +9,7 @@ Los pedidos quedan como historial: pedidos_ms no permite borrarlos.
 """
 import atexit
 import os
+import quopri
 import re
 import subprocess
 import sys
@@ -29,6 +30,16 @@ def esperar(url):
             pass
         time.sleep(2)
     sys.exit(f'No respondió: {url}')
+
+
+def correos_en_logs():
+    """Los correos que la tienda escribió en sus logs, legibles.
+
+    Desde Django 6.0 el cuerpo sale en quoted-printable: las tildes quedan como =C3=A9 y las líneas
+    largas se cortan con un '=' al final, partiendo los enlaces. Se quita el prefijo de docker y se decodifica."""
+    logs = subprocess.run(['docker', 'compose', 'logs', '--no-log-prefix', '--since', '5m', 'fronted'],
+                          capture_output=True, text=True).stdout
+    return quopri.decodestring(logs.encode()).decode('utf-8', errors='replace')
 
 
 def token(email, clave):
@@ -209,7 +220,7 @@ else:
     assert f'Newsletter enviado a {cantidad}' in r.text, r.text[:300]
     bajas = []
     for _ in range(10):
-        logs = subprocess.run(['docker', 'compose', 'logs', '--since', '5m', 'fronted'], capture_output=True, text=True).stdout
+        logs = correos_en_logs()
         bloque = logs[logs.rfind(f"To: {correo['cliente']}"):]
         bajas = re.findall(r'(/newsletter/baja/[^/\s]+/)', bloque)
         if bajas:
@@ -235,8 +246,7 @@ else:
         assert 'Si el correo corresponde a una cuenta' in r.text, r.text[:300]
         enlaces = []
         for _ in range(10):  # El correo tarda un instante en aparecer en los logs
-            logs = subprocess.run(['docker', 'compose', 'logs', '--since', '5m', 'fronted'],
-                                  capture_output=True, text=True).stdout
+            logs = correos_en_logs()
             enlaces = re.findall(r'(/restablecer/[A-Za-z0-9_-]{30,}/)', logs)
             if enlaces:
                 break

@@ -8,6 +8,7 @@ Lo que cambió en el proyecto, de lo más reciente a lo más antiguo. Cada punto
 
 * Una prueba de reportes de `pedidos_ms` falló con el año nuevo: fijaba la fecha del pedido y después un `save()` completo volvía a escribir la fecha de creación (hoy). Pasaba en diciembre solo por coincidencia. Ahora guarda únicamente `datos_pago`.
 * Dependabot ya no propone saltos de versión mayor de las bases de datos (PostgreSQL 17 → 19, MySQL 8.4 LTS → 26.10 Innovation): cambiar de versión mayor obliga a migrar los datos, y MySQL 26.10 es una versión Innovation, con soporte corto. Las actualizaciones menores de seguridad sí siguen llegando.
+* La prueba de Docker no encontraba el enlace de baja del newsletter con Django 6.1: desde Django 6.0 el correo que queda en los logs va en quoted-printable, con las tildes codificadas y los enlaces largos partidos en dos líneas. La prueba ahora lee los logs sin el prefijo de Docker y los decodifica. Funciona igual con Django 5.2 y 6.1; la tienda no cambió.
 
 ---
 
