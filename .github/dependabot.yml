@@ -11,6 +11,13 @@ updates:
     schedule: {interval: weekly}
     groups:
       java: {patterns: ["*"]}
+    # Spring Boot 4 y JJWT 0.12+ cambian la API y rompen el código: ese salto se hace a mano.
+    # Las versiones de corrección (3.5.x y 0.11.x) sí siguen llegando.
+    ignore:
+      - dependency-name: org.springframework.boot:spring-boot-starter-parent
+        update-types: ["version-update:semver-major"]
+      - dependency-name: io.jsonwebtoken:*
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: monthly}
