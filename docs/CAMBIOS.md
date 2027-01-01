@@ -4,6 +4,13 @@ Lo que cambió en el proyecto, de lo más reciente a lo más antiguo. Cada punto
 
 ---
 
+## Enero 2027 — Mantención
+
+* Una prueba de reportes de `pedidos_ms` falló con el año nuevo: fijaba la fecha del pedido y después un `save()` completo volvía a escribir la fecha de creación (hoy). Pasaba en diciembre solo por coincidencia. Ahora guarda únicamente `datos_pago`.
+* Dependabot ya no propone saltos de versión mayor de las bases de datos (PostgreSQL 17 → 19, MySQL 8.4 LTS → 26.10 Innovation): cambiar de versión mayor obliga a migrar los datos, y MySQL 26.10 es una versión Innovation, con soporte corto. Las actualizaciones menores de seguridad sí siguen llegando.
+
+---
+
 ## Diciembre 2026 — Lo que faltaba del caso
 
 **Newsletter**. El administrador escribe el mensaje, puede sumar los productos en oferta con stock, revisa la vista previa y confirma a cuántos suscriptores va. Cada suscriptor recibe su propio correo con un enlace firmado para darse de baja; la baja se confirma con un botón. Queda registro de cada envío.

@@ -245,7 +245,8 @@ class ReportesTests(APITestCase):
         self.crear('cancelado', 50000, 'stripe', [taladro], datetime(2026, 12, 3, 10, 0, tzinfo=chile))
         p = self.crear('aprobado', 50000, 'webpay', [taladro], datetime(2026, 12, 31, 22, 0, tzinfo=chile))
         p.datos_pago = {'stock_sin_descontar': ['1']}
-        p.save()
+        # Solo datos_pago: un save() completo volvería a escribir la fecha de creación (hoy)
+        p.save(update_fields=['datos_pago'])
 
     def test_solo_admin_y_contador(self):
         for rol, codigo in (('ADMIN', 200), ('CONTADOR', 200), ('VENDEDOR', 403), ('BODEGUERO', 403), ('CLIENTE', 403)):

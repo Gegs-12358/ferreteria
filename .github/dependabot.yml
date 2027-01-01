@@ -17,3 +17,10 @@ updates:
   - package-ecosystem: docker-compose
     directory: /
     schedule: {interval: monthly}
+    # Las bases se quedan en su versión mayor (PostgreSQL 17 y MySQL 8.4 LTS): cambiar de
+    # versión mayor obliga a migrar los datos del volumen, así que se hace a mano y no por PR.
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: mysql
+        update-types: ["version-update:semver-major"]
